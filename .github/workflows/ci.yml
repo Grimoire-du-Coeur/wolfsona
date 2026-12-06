@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 concurrency:
@@ -44,3 +44,21 @@ jobs:
             echo "::error::Des assets sous licence ont été commités. Voir docs/ASSETS.md."
             exit 1
           fi
+
+  # Exigé par la règle de protection de main : seule develop (ou un hotfix) y fusionne.
+  branche-source:
+    name: Branche source vers main
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Seules develop et hotfix/* fusionnent dans main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$HEAD_REF" in
+            develop | hotfix/*) echo "Branche source acceptée : $HEAD_REF" ;;
+            *)
+              echo "::error::Une PR vers main doit venir de develop ou d'une branche hotfix/*. Vise develop (voir CONTRIBUTING.md)."
+              exit 1
+              ;;
+          esac

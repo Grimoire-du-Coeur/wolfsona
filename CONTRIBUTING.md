@@ -19,6 +19,33 @@ npm run check   # format + lint + types + tests
 
 La CI lance exactement ces commandes. Si ça passe chez toi, ça passe chez elle.
 
+## Branches et pull requests
+
+Deux branches durables, protégées : on n'y pousse jamais directement.
+
+| Branche | Ce qu'elle contient | Qui y fusionne |
+|---|---|---|
+| `develop` | Le travail intégré, prochaine version. **Branche par défaut.** | Toute PR de travail |
+| `main` | La dernière version publiée, celle qui est déployée | Uniquement `develop` (ou une branche `hotfix/*`) |
+
+Le cycle d'une contribution :
+
+1. Partir de `develop` à jour : `git switch develop && git pull`.
+2. Créer une branche courte, nommée comme le commit qui la résumera : `feat/salon-attente`,
+   `fix/vote-egalite`, `docs/arcanes-libres`, `chore/ci`.
+3. Ouvrir la PR **vers `develop`** (c'est la cible par défaut).
+4. La CI doit passer et **une relecture approuvée** est exigée, y compris pour les mainteneurs.
+5. Fusion en **squash** (un commit par PR, au format Conventional Commits) ou en **rebase** si la
+   PR a des commits déjà propres et qu'on veut les garder. La branche est supprimée après fusion.
+
+Une **version** est une PR `develop` → `main`, fusionnée par un commit de fusion, puis taguée
+(`v0.2.0`…) avec la section correspondante du [CHANGELOG](CHANGELOG.md). Une correction urgente
+en production part de `main` sur une branche `hotfix/*`, revient dans `main` par PR, puis
+`main` est refusionnée dans `develop`.
+
+Une PR reste petite : moins de ~600 lignes hors fichiers générés (`package-lock.json`). Une
+grosse fonctionnalité se découpe en PR successives, chacune testée.
+
 ## Les trois règles qui ne se négocient pas
 
 ### 1. Le serveur ne révèle jamais une information cachée

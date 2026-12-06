@@ -8,7 +8,7 @@
 
 [Conception](docs/DESIGN.md) · [Les Arcanes](docs/ARCANES.md) · [Architecture](docs/ARCHITECTURE.md) · [Moteur](docs/ENGINE.md) · [Contribuer](CONTRIBUTING.md)
 
-[![CI](https://github.com/CodeByHaamza/wolfsona/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeByHaamza/wolfsona/actions/workflows/ci.yml)
+[![CI](https://github.com/Grimoire-du-Coeur/wolfsona/actions/workflows/ci.yml/badge.svg)](https://github.com/Grimoire-du-Coeur/wolfsona/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522-5FA04E.svg)](.nvmrc)
 
@@ -61,14 +61,14 @@ Le détail de chaque pouvoir, l'ordre de résolution de la nuit et les arcanes e
 ## Démarrer
 
 ```bash
-git clone https://github.com/CodeByHaamza/wolfsona.git
+git clone https://github.com/Grimoire-du-Coeur/wolfsona.git
 cd wolfsona
 npm install
 cp .env.example .env
 npm run dev
 ```
 
-Avant de proposer une PR :
+Avant de proposer une PR (elles visent `develop`, voir [CONTRIBUTING.md](CONTRIBUTING.md)) :
 
 ```bash
 npm run check   # format + lint + types + tests
