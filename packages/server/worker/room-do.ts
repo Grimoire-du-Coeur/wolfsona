@@ -122,6 +122,10 @@ export class RoomDurableObject extends DurableObject<Env> {
   private readonly sockets = new Map<string, Socket>();
   /** Posé de façon synchrone pendant `/init` : deux créations concurrentes ne peuvent pas réussir. */
   private creating = false;
+  /** Posé quand la lecture de l'instantané a échoué : le salon existe peut-être, on ne conclut rien. */
+  private unreadable = false;
+  /** Rechargement en cours (partagé : plusieurs événements concurrents ne relisent qu'une fois). */
+  private reloading: Promise<void> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -132,14 +136,21 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
     const { config } = parsed;
-    // Ping/pong applicatif sans réveiller le DO (les trames de contrôle ne le réveillent pas non plus).
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     const connections: Connections = {
       send: (connId, text) => {
         this.socketOf(connId).ws.send(text);
       },
       close: (connId, code) => {
-        this.socketOf(connId).ws.close(code);
+        const socket = this.socketOf(connId);
+        // Une socket fermée peut rester dans `getWebSockets()` : on retire d'abord le joueur de
+        // son attachement, sinon un réveil le lui rattacherait (et fermerait la connexion neuve).
+        try {
+          socket.ws.serializeAttachment({ connId, playerId: null } satisfies Attachment);
+        } catch {
+          // prise morte : la fermeture doit quand même avoir lieu.
+        }
+        socket.playerId = null;
+        socket.ws.close(code);
       },
     };
     this.host = new RoomHost({
@@ -155,9 +166,15 @@ export class RoomDurableObject extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(() => this.wake(host));
   }
 
-  /** Réveil (création ou sortie d'hibernation) : instantané, puis connexions réellement ouvertes. */
+  /**
+   * Réveil (création ou sortie d'hibernation) : instantané, puis connexions réellement ouvertes.
+   * Lecture en échec : on ne ferme ni ne réconcilie rien, et `ensureLoaded` réessaiera.
+   */
   private async wake(host: RoomHost): Promise<void> {
-    const restored = await host.restore();
+    const outcome = await host.restore();
+    this.unreadable = outcome === 'failed';
+    if (this.unreadable) return;
+    const restored = outcome === 'restored';
     const open: OpenConnection[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = readAttachment(ws);
@@ -170,6 +187,16 @@ export class RoomDurableObject extends DurableObject<Env> {
       open.push({ connId: attachment.connId, playerId: attachment.playerId });
     }
     if (restored) await host.reconcile(open);
+  }
+
+  /** Rejoue le réveil si la lecture a échoué ; `false` tant que l'instantané reste illisible. */
+  private async ensureLoaded(host: RoomHost): Promise<boolean> {
+    if (!this.unreadable) return true;
+    this.reloading ??= this.wake(host).finally(() => {
+      this.reloading = null;
+    });
+    await this.reloading;
+    return !this.unreadable;
   }
 
   /** Dans une méthode à part : TypeScript ne doit pas figer `host.state` d'un `await` à l'autre. */
@@ -197,6 +224,9 @@ export class RoomDurableObject extends DurableObject<Env> {
     const host = this.host;
     if (host === null) return jsonResponse(500, { code: 'INTERNAL' });
     const { pathname } = new URL(request.url);
+    if (['/init', '/info', '/ws'].includes(pathname) && !(await this.ensureLoaded(host))) {
+      return jsonResponse(500, { code: 'INTERNAL' });
+    }
 
     if (pathname === '/init' && request.method === 'POST') return this.init(host, request);
 
@@ -244,6 +274,11 @@ export class RoomDurableObject extends DurableObject<Env> {
   private async accept(host: RoomHost): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
     const connId = crypto.randomUUID();
+    // Ping/pong applicatif sans réveiller le DO. Posé ici et non au constructeur : un DO au code
+    // inconnu n'écrit rien (l'appel n'est pas documenté comme gratuit), et une fois suffit.
+    if (this.ctx.getWebSocketAutoResponse() === null) {
+      this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    }
     // Hibernation API : le DO n'est pas gardé en mémoire par cette socket.
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ connId, playerId: null } satisfies Attachment);
@@ -258,6 +293,15 @@ export class RoomDurableObject extends DurableObject<Env> {
     const host = this.host;
     const attachment = readAttachment(ws);
     if (host === null || attachment === null) return;
+    if (!(await this.ensureLoaded(host))) {
+      // Instantané illisible : on répond sans fermer, le joueur réessaiera.
+      try {
+        ws.send(serializeServerMessage({ type: 'error', code: 'INTERNAL' }));
+      } catch {
+        // déjà morte.
+      }
+      return;
+    }
     const { connId } = attachment;
     if (typeof message !== 'string') {
       await this.refuse(host, ws, connId, 'BAD_MESSAGE', CLOSE_UNSUPPORTED_DATA);
@@ -285,8 +329,13 @@ export class RoomDurableObject extends DurableObject<Env> {
     await this.drop(ws);
   }
 
+  /** Lève si le réveil n'est pas armé : la plateforme rejoue alors l'alarme (backoff, 6 essais). */
   override async alarm(): Promise<void> {
-    await this.host?.onWake();
+    const host = this.host;
+    if (host === null) return;
+    if (!(await this.ensureLoaded(host))) throw new Error('instantané illisible');
+    await host.onWake();
+    if (!host.wakeArmed) throw new Error('alarme non armée');
   }
 
   // ── Aides ───────────────────────────────────────────────────────────────────────
@@ -311,6 +360,7 @@ export class RoomDurableObject extends DurableObject<Env> {
   private async drop(ws: WebSocket): Promise<void> {
     const attachment = readAttachment(ws);
     if (this.host === null || attachment === null) return;
+    if (!(await this.ensureLoaded(this.host))) return;
     this.sockets.delete(attachment.connId);
     await this.host.onClose(attachment.connId);
   }
