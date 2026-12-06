@@ -7,6 +7,19 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Trois arcanes (lot 4/5 de l'extension « 15 arcanes restants ») : V — Le Pape, XII — Le Pendu,
+  XV — Le Diable ; premiers rôles solitaires et première conversion de camp. Hors compositions par
+  défaut. Mécanismes génériques : crochet `RoleHandler.victory` (victoire propre, consulté en
+  premier par `checkVictory`), `threat` (bloque la victoire du village), `appearsAs` (camp montré
+  à La Papesse), allégeance (`Player.camp`, `allegianceOf`) distincte du camp du rôle. Nouveaux
+  `Winner` : `hangedMan` et `devil` ; nouvel événement privé `converted` ; `PlayerSummary.camp`
+  dans `viewFor`. Les loups gagnent quand tous les vivants ont un rôle de loup. Choix de règles à
+  valider dans `docs/ENGINE.md`.
+- Trois arcanes (lot 3/5 de l'extension) : IV — L'Empereur, XIV — Tempérance, XIX — Le Soleil ;
+  actions sur le vote du jour. Hors compositions par défaut. Trois extensions génériques :
+  `voteWeight` (poids du bulletin), `RoleHandler.intercept` (un tiers écarte un coup) et l'action
+  `day` (pouvoir de jour) ; nouvel événement public `sentenceLifted`. Choix de règles à valider
+  dans `docs/ENGINE.md`.
 - Trois arcanes (lot 2/5 de l'extension) : VIII — La Justice, XVII — L'Étoile, XXI — Le Monde ;
   information privée et révélation publique dans le moteur. Hors compositions par défaut. Deux
   crochets génériques, `RoleHandler.onSetup` (création de la partie) et `RoleHandler.onWitness`
