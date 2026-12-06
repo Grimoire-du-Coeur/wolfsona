@@ -34,6 +34,11 @@ Versions : [SemVer](https://semver.org/lang/fr/).
   des bornes du moteur (#13).
 - `build:worker` et `dev:worker` construisent `@wolfsona/shared` avant `wrangler` (#13).
 - `docs/ARCHITECTURE.md` précise ce qu'un mort lit du chat des loups (#13).
+- Création de salons (#11) : `Origin` exigée et débit limité (`429`), Node et Cloudflare ; voir `docs/DEPLOY.md`.
+- Connexions anonymes (#11) : au plafond de 32, la plus ancienne non identifiée est évincée.
+- Pseudos (#11) : caractères invisibles retirés, doublons détectés (NFKC, casse repliée).
+- `CORS_ORIGINS` du `wrangler.toml` (#11) : exemple remplacé par `https://client.invalid`, inoffensif.
+- Message d'erreur `SESSION_SECRET` (#11) : même commande de génération que `docs/DEPLOY.md`.
 
 ### Modifié
 
