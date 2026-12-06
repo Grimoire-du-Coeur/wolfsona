@@ -14,6 +14,7 @@ const config: ServerConfig = {
   port: 0,
   corsOrigins: [ORIGIN],
   allowWildcardOrigin: false,
+  trustProxy: false,
   sessionSecret: SECRET,
   nodeEnv: 'test',
   room: DEFAULT_ROOM_CONFIG,
@@ -264,5 +265,115 @@ describe('serveur Node', () => {
     await server.close();
     await closed;
     await expect(fetch(`${base}/health`)).rejects.toThrow();
+  });
+});
+
+describe('création de salons : origine et limite de débit', () => {
+  let server: NodeServer | undefined;
+  let base = '';
+  let now = 1_000_000;
+
+  async function start(
+    overrides: Partial<ServerConfig> = {},
+    createLimit?: { perIp: number; global: number; windowMs: number },
+  ): Promise<void> {
+    server = createServer({
+      config: { ...config, ...overrides },
+      signer: createHmacSigner(SECRET),
+      rng: seededRng(11),
+      clock: () => now,
+      heartbeatMs: 50,
+      log: () => undefined,
+      ...(createLimit === undefined ? {} : { createLimit }),
+    });
+    const { port } = await server.listen(0);
+    base = `http://127.0.0.1:${String(port)}`;
+  }
+
+  const create = (headers: Record<string, string> = { Origin: ORIGIN }): Promise<Response> =>
+    fetch(`${base}/rooms`, { method: 'POST', headers });
+
+  beforeEach(() => {
+    now = 1_000_000;
+  });
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+
+  const from = (ip: string): Record<string, string> => ({ Origin: ORIGIN, 'X-Real-IP': ip });
+  const burst = async (n: number, headers?: Record<string, string>): Promise<void> => {
+    for (let i = 0; i < n; i++) expect((await create(headers)).status).toBe(201);
+  };
+
+  it.each([
+    ['sans Origin', {}],
+    ['origine non autorisée', { Origin: 'http://evil.example' }],
+  ])('refuse (403 FORBIDDEN) une création %s', async (_nom, headers) => {
+    await start();
+    const res = await create(headers);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ code: 'FORBIDDEN' });
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it.each([
+    ['par défaut : 6e création en 60 s', undefined, 60],
+    ['réglée via createLimit', { perIp: 1, global: 10, windowMs: 5000 }, 5],
+  ])('limite %s : 429 sans créer de salon', async (_nom, createLimit, seconds) => {
+    await start({}, createLimit);
+    const codes: string[] = [];
+    for (let i = 0; i < (createLimit?.perIp ?? 5); i++) {
+      const res = await create();
+      expect(res.status).toBe(201);
+      codes.push(((await res.json()) as { code: string }).code);
+    }
+    const limited = await create();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe(String(seconds));
+    expect(limited.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    expect(await limited.json()).toEqual({ code: 'RATE_LIMITED' });
+    // Le salon refusé n'existe pas : le prochain code créé n'a pas été consommé par le refus.
+    now += seconds * 1000;
+    const next = await create();
+    expect(next.status).toBe(201);
+    expect(codes).not.toContain(((await next.json()) as { code: string }).code);
+  });
+
+  it('trustProxy : une autre IP passe, repli « inconnue » sans X-Real-IP, fenêtre rouverte', async () => {
+    await start({ trustProxy: true });
+    await burst(5, from('10.0.0.1'));
+    expect((await create(from('10.0.0.1'))).status).toBe(429);
+    expect((await create(from('10.0.0.2'))).status).toBe(201);
+    await burst(5);
+    expect((await create()).status).toBe(429);
+    now += 60_000;
+    expect((await create(from('10.0.0.1'))).status).toBe(201);
+  });
+
+  it('ignore X-Real-IP sans trustProxy', async () => {
+    await start();
+    for (let i = 0; i < 5; i++)
+      expect((await create(from(`10.0.0.${String(i)}`))).status).toBe(201);
+    expect((await create(from('10.0.1.1'))).status).toBe(429);
+  });
+
+  it('applique le plafond global (12) toutes IP confondues', async () => {
+    await start({ trustProxy: true });
+    for (let i = 0; i < 12; i++) {
+      expect((await create(from(`10.0.${String(Math.floor(i / 5))}.1`))).status).toBe(201);
+    }
+    const res = await create(from('10.9.9.9'));
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('60');
+    now += 60_000;
+    expect((await create(from('10.9.9.9'))).status).toBe(201);
+  });
+
+  it('ne compte pas les créations refusées pour origine, ni les autres routes', async () => {
+    await start({}, { perIp: 1, global: 10, windowMs: 5000 });
+    await create({});
+    await fetch(`${base}/health`);
+    expect((await create()).status).toBe(201);
   });
 });
