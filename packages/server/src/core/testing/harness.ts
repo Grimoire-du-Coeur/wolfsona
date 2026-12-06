@@ -439,6 +439,9 @@ function nightAction(
     case 'TOWER':
     case 'CHARIOT':
     case 'STRENGTH':
+    case 'WORLD':
+    case 'JUSTICE':
+    case 'STAR':
       return null;
   }
 }

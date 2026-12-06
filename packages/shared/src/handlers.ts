@@ -1,4 +1,4 @@
-import { campOf, type RoleId } from './registry.js';
+import { ROLE_IDS, campOf, type RoleId } from './registry.js';
 import { pick, type Rng } from './rng.js';
 import {
   addEvent,
@@ -6,6 +6,7 @@ import {
   findPlayer,
   updatePlayer,
   type Attack,
+  type DeathReport,
   type ErrorCode,
   type GameState,
   type Hit,
@@ -56,6 +57,17 @@ export interface RoleHandler {
    * privés), `null` sinon.
    */
   readonly onAttacked?: (state: GameState, target: Player, hit: Hit) => GameState | null;
+  /**
+   * Savoir initial (réutilisable par tout rôle) : appelé une fois par joueur à la création de
+   * la partie, avant la première nuit. Le gestionnaire pose ses événements privés.
+   */
+  readonly onSetup?: (state: GameState, player: Player) => GameState;
+  /**
+   * Témoin (réutilisable par tout rôle) : appelé pour chaque joueur ENCORE VIVANT quand un
+   * AUTRE joueur meurt réellement (jamais pour un coup encaissé par `onAttacked`, jamais pour
+   * le mort lui-même). Le gestionnaire pose ses événements privés.
+   */
+  readonly onWitness?: (state: GameState, witness: Player, death: DeathReport) => GameState;
 }
 
 /** Une cible valide : un joueur vivant, et pas l'acteur lui-même sauf mention contraire. */
@@ -313,6 +325,64 @@ const tower: RoleHandler = {
   },
 };
 
+/**
+ * XXI — Le Monde : connaît dès le départ la liste exacte des rôles en jeu (doublons compris,
+ * dans l'ordre du registre, donc sans indice sur qui les tient).
+ */
+const world: RoleHandler = {
+  onSetup(state, player) {
+    const roles = ROLE_IDS.flatMap((id) =>
+      state.players.filter((p) => p.role === id).map(() => id),
+    );
+    return addEvent(state, { kind: 'composition', roles }, [player.id]);
+  },
+};
+
+/**
+ * VIII — La Justice : quand le village exécute un joueur (condamné direct, bulletins connus),
+ * elle apprend si la sentence était juste (le condamné n'était pas du village) et si un loup
+ * a voté contre lui. Aucun rôle n'est révélé.
+ */
+const justice: RoleHandler = {
+  onWitness(state, witness, death) {
+    if (death.cause !== 'vote' || death.votes === null) return state;
+    const votes = death.votes;
+    const just = campOf(death.role) !== 'village';
+    const wolfVote = Object.entries(votes).some(
+      ([voter, target]) => target === death.player && findCampOf(state, voter) === 'wolves',
+    );
+    return addEvent(state, { kind: 'verdict', player: death.player, just, wolfVote }, [witness.id]);
+  },
+};
+
+function findCampOf(state: GameState, id: PlayerId) {
+  const player = findPlayer(state, id);
+  return player === undefined ? null : campOf(player.role);
+}
+
+/**
+ * XVII — L'Étoile : en mourant, révèle à tous le rôle d'un joueur vivant (ou de personne :
+ * `targets: []`, ce qu'est aussi un délai dépassé). Ne tue jamais.
+ */
+const star: RoleHandler = {
+  onDeath: {
+    validate(state, actor, targets) {
+      if (targets.length > 1) return 'INVALID_TARGET';
+      const [target] = targets;
+      if (target === undefined) return null;
+      return isValidTarget(state, actor, target) ? null : 'INVALID_TARGET';
+    },
+    resolve(state, _actor, targets) {
+      const revealed = targets[0] === undefined ? undefined : findPlayer(state, targets[0]);
+      if (revealed === undefined) return { state, kills: [] };
+      return {
+        state: addEvent(state, { kind: 'roleRevealed', player: revealed.id, role: revealed.role }),
+        kills: [],
+      };
+    },
+  },
+};
+
 /** Le gestionnaire de chaque rôle. Le Mat n'a aucun pouvoir. */
 export const HANDLERS: Readonly<Record<RoleId, RoleHandler>> = {
   FOOL: {},
@@ -320,9 +390,12 @@ export const HANDLERS: Readonly<Record<RoleId, RoleHandler>> = {
   EMPRESS: empress,
   LOVERS: lovers,
   CHARIOT: chariot,
+  JUSTICE: justice,
   HERMIT: hermit,
   STRENGTH: strength,
   DEATH: death,
   TOWER: tower,
+  STAR: star,
   MOON: moon,
+  WORLD: world,
 };
