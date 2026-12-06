@@ -1504,3 +1504,689 @@ describe('pureté avec Le Monde, La Justice et L’Étoile', () => {
     for (const { before, state } of history) expect(state).toEqual(before);
   });
 });
+
+// ── L'Empereur, Tempérance, Le Soleil ─────────────────────────────────────────
+
+/** Pouvoir de jour (action `day`) : par défaut, la déclaration de Tempérance. */
+const day = (
+  playerId: PlayerId,
+  options: string[] = ['annul'],
+  targets: PlayerId[] = [],
+): Action => ({
+  type: 'day',
+  playerId,
+  targets,
+  options,
+});
+
+/** Choix de nuit d'un joueur, pour `playNight`. */
+interface Pick {
+  readonly targets?: PlayerId[];
+  readonly options?: string[];
+}
+
+/**
+ * Joue une nuit entière : chaque étape reçoit les choix de ses acteurs vivants (`picks`),
+ * puis expire si elle n'est pas résolue (acteur sans choix, ou loup unique sur deux).
+ */
+function playNight(state: GameState, picks: Record<PlayerId, Pick> = {}): GameState {
+  let s = state;
+  while (s.phase.kind === 'night') {
+    const index = s.phase.step;
+    const role = step(s);
+    for (const p of s.players.filter((pl) => pl.alive && pl.role === role && picks[pl.id])) {
+      const pick = picks[p.id];
+      s = act(s, night(p.id, pick?.targets ?? [], pick?.options ?? []));
+    }
+    if (s.phase.kind === 'night' && s.phase.step === index) s = act(s, timeout);
+  }
+  return s;
+}
+
+/** Les loups (`MOON`) dévorent `target` : choix de nuit pour `playNight`. */
+const eats = (state: GameState, target: PlayerId): Record<PlayerId, Pick> =>
+  Object.fromEntries(
+    state.players.filter((p) => p.role === 'MOON').map((p) => [p.id, { targets: [target] }]),
+  );
+
+/** Les `voters` (vivants) votent contre `target` ; tous les autres vivants votent blanc. */
+function voteAgainst(state: GameState, target: PlayerId, voters: readonly PlayerId[]): GameState {
+  let s = state;
+  for (const p of s.players.filter((pl) => pl.alive)) {
+    s = act(s, vote(p.id, voters.includes(p.id) && p.id !== target ? target : null));
+  }
+  return s;
+}
+
+/** Tous les vivants, sauf `target`, votent contre lui. */
+const everyoneVotes = (state: GameState, target: PlayerId): GameState =>
+  voteAgainst(
+    state,
+    target,
+    state.players.map((p) => p.id),
+  );
+
+/** Les bulletins dans l'ordre donné ; le dernier ferme le vote s'il complète la table. */
+function castVotes(state: GameState, ballots: readonly (readonly [PlayerId, PlayerId | null])[]) {
+  return ballots.reduce((acc, [voter, target]) => act(acc, vote(voter, target)), state);
+}
+
+const liftedLog = (s: GameState) => ofKind(s, 'sentenceLifted');
+const phaseOf = (s: GameState) => s.phase.kind;
+
+/** Cinq joueurs : un loup, L'Empereur et trois Mats. */
+const EMP5: Record<PlayerId, RoleId> = {
+  wolf: 'MOON',
+  emp: 'EMPEROR',
+  a: 'FOOL',
+  b: 'FOOL',
+  c: 'FOOL',
+};
+
+/** Cinq joueurs : un loup, Tempérance et trois Mats. */
+const TEM5: Record<PlayerId, RoleId> = {
+  wolf: 'MOON',
+  tem: 'TEMPERANCE',
+  a: 'FOOL',
+  b: 'FOOL',
+  c: 'FOOL',
+};
+
+/** Cinq joueurs : un loup, Le Soleil et trois Mats. */
+const SUN5: Record<PlayerId, RoleId> = {
+  wolf: 'MOON',
+  sun: 'SUN',
+  a: 'FOOL',
+  b: 'FOOL',
+  c: 'FOOL',
+};
+
+/** La grande table : tous les rôles qui interagissent avec le vote. */
+const VOTE14: Record<PlayerId, RoleId> = {
+  wolf1: 'MOON',
+  wolf2: 'MOON',
+  sun: 'SUN',
+  witch: 'DEATH',
+  hunter: 'TOWER',
+  star: 'STAR',
+  justice: 'JUSTICE',
+  chariot: 'CHARIOT',
+  force: 'STRENGTH',
+  cupid: 'LOVERS',
+  emp: 'EMPEROR',
+  tem: 'TEMPERANCE',
+  a: 'FOOL',
+  b: 'FOOL',
+};
+
+describe("L'Empereur", () => {
+  it('ses 2 voix font basculer le vote : 3 voix contre A battent 2 bulletins simples contre B', () => {
+    const s = castVotes(endNight(start(EMP5)), [
+      ['emp', 'a'],
+      ['c', 'a'],
+      ['wolf', 'b'],
+      ['a', 'b'],
+      ['b', null],
+    ]);
+    // Sans le double poids : 2 contre 2, égalité.
+    expect(isAlive(s, 'a')).toBe(false);
+    expect(isAlive(s, 'b')).toBe(true);
+  });
+
+  it('2 voix ne suffisent pas contre 3 bulletins simples', () => {
+    const s = castVotes(endNight(start(EMP5)), [
+      ['emp', 'a'],
+      ['wolf', 'b'],
+      ['c', 'b'],
+      ['a', 'b'],
+      ['b', null],
+    ]);
+    expect(isAlive(s, 'b')).toBe(false);
+    expect(isAlive(s, 'a')).toBe(true);
+  });
+
+  it('une égalité pondérée n’élimine personne', () => {
+    const s = castVotes(endNight(start(EMP5)), [
+      ['emp', 'a'],
+      ['wolf', 'b'],
+      ['c', 'b'],
+      ['a', null],
+      ['b', null],
+    ]);
+    expect(events(s)).toContainEqual({ kind: 'noElimination' });
+    expect(deaths(s)).toEqual([]);
+    expect(phaseOf(s)).toBe('night');
+  });
+
+  it('mort, il ne pèse plus', () => {
+    const table: Record<PlayerId, RoleId> = { ...EMP5, d: 'FOOL' };
+    let s = playNight(start(table), eats(start(table), 'emp'));
+    expect(isAlive(s, 'emp')).toBe(false);
+    s = castVotes(s, [
+      ['wolf', 'a'],
+      ['b', 'a'],
+      ['c', 'b'],
+      ['d', 'b'],
+      ['a', null],
+    ]);
+    expect(events(s)).toContainEqual({ kind: 'noElimination' });
+  });
+
+  it('son rôle est visible de CHAQUE joueur dès la nuit 1, et lui seul l’est', () => {
+    const s = start({ wolf1: 'MOON', wolf2: 'MOON', emp: 'EMPEROR', a: 'FOOL', b: 'FOOL' });
+    expect(phaseOf(s)).toBe('night');
+    for (const viewer of s.players) {
+      const view = viewFor(s, viewer.id);
+      expect(view?.players.find((p) => p.id === 'emp')?.role, viewer.id).toBe('EMPEROR');
+      for (const other of view?.players ?? []) {
+        if (other.id === 'emp' || other.id === viewer.id) continue;
+        const wolvesTogether = viewer.role === 'MOON' && other.id.startsWith('wolf');
+        expect(other.role === null, `${viewer.id} -> ${other.id}`).toBe(!wolvesTogether);
+      }
+    }
+    expect(revealedLog(s)).toEqual([
+      { event: { kind: 'roleRevealed', player: 'emp', role: 'EMPEROR' }, visibleTo: 'all' },
+    ]);
+  });
+
+  it('l’événement roleRevealed précède le phaseStarted de la nuit 1', () => {
+    const kinds = events(start(EMP5)).map((e) => e.kind);
+    expect(kinds.indexOf('roleRevealed')).toBeGreaterThan(-1);
+    expect(kinds.indexOf('roleRevealed')).toBeLessThan(kinds.indexOf('phaseStarted'));
+  });
+
+  it('La Justice compte les bulletins bruts, pas les voix pondérées', () => {
+    const table: Record<PlayerId, RoleId> = { ...EMP5, justice: 'JUSTICE' };
+    // L'Empereur seul contre a : 1 bulletin brut (2 voix), a meurt ; aucun loup n'a voté contre lui.
+    const alone = voteAgainst(endNight(start(table)), 'a', ['emp']);
+    expect(verdicts(alone)).toEqual([
+      {
+        event: { kind: 'verdict', player: 'a', just: false, wolfVote: false },
+        visibleTo: ['justice'],
+      },
+    ]);
+    // Le loup vote contre a avec L'Empereur : le bulletin brut du loup est bien compté.
+    const together = voteAgainst(endNight(start(table)), 'a', ['emp', 'wolf']);
+    expect(verdicts(together).map((e) => e.event)).toEqual([
+      { kind: 'verdict', player: 'a', just: false, wolfVote: true },
+    ]);
+  });
+
+  it('un bulletin d’un inconnu pèse 1 (poids par défaut)', () => {
+    const forged: GameState = {
+      ...endNight(start(EMP5)),
+      phase: { kind: 'day', votes: { ghost: 'a' } },
+    };
+    expect(isAlive(act(forged, timeout), 'a')).toBe(false);
+  });
+});
+
+describe('Tempérance', () => {
+  const dayOne = () => endNight(start(TEM5));
+
+  it('accepte la déclaration le jour, sans clore le vote ni toucher aux bulletins', () => {
+    const s = act(dayOne(), vote('a', 'b'));
+    const after = act(s, day('tem'));
+    expect(phaseOf(after)).toBe('day');
+    expect(after.phase).toEqual(s.phase);
+    expect(after.log).toEqual(s.log);
+    expect(after.round).toBe(s.round);
+    // Idempotente le même jour.
+    expect(act(after, day('tem'))).toEqual(after);
+  });
+
+  it('à la clôture par le dernier bulletin, le condamné survit et la partie passe à la nuit', () => {
+    const s = voteAgainst(act(dayOne(), day('tem')), 'a', ['wolf', 'b', 'c', 'tem']);
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(deaths(s)).toEqual([]);
+    expect(liftedLog(s)).toEqual([
+      { event: { kind: 'sentenceLifted', player: 'a' }, visibleTo: 'all' },
+    ]);
+    expect(phaseOf(s)).toBe('night');
+    expect(s.round).toBe(2);
+    expect(roleState(s, 'tem', 'annulUsed')).toBe(true);
+  });
+
+  it('à la clôture par le minuteur, le condamné survit de la même façon', () => {
+    let s = act(dayOne(), day('tem'));
+    for (const id of ['wolf', 'b', 'c']) s = act(s, vote(id, 'a'));
+    expect(phaseOf(s)).toBe('day');
+    s = act(s, timeout);
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(liftedLog(s)).toHaveLength(1);
+    expect(phaseOf(s)).toBe('night');
+    expect(roleState(s, 'tem', 'annulUsed')).toBe(true);
+  });
+
+  it('un second usage, plus tard, est refusé : ABILITY_SPENT', () => {
+    let s = voteAgainst(act(dayOne(), day('tem')), 'a', ['wolf', 'b', 'c']);
+    s = endNight(s);
+    expect(phaseOf(s)).toBe('day');
+    rejects(s, day('tem'), 'ABILITY_SPENT');
+    s = voteAgainst(s, 'a', ['wolf', 'b', 'c']);
+    expect(isAlive(s, 'a')).toBe(false);
+  });
+
+  it('une égalité ne consomme pas le pouvoir, réutilisable un autre jour', () => {
+    let s = castVotes(act(dayOne(), day('tem')), [
+      ['wolf', 'a'],
+      ['b', 'c'],
+      ['tem', null],
+      ['a', null],
+      ['c', null],
+    ]);
+    expect(events(s)).toContainEqual({ kind: 'noElimination' });
+    expect(liftedLog(s)).toEqual([]);
+    expect(roleState(s, 'tem', 'annulUsed')).toBe(false);
+    s = act(endNight(s), day('tem'));
+    s = voteAgainst(s, 'a', ['wolf', 'b', 'c']);
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(roleState(s, 'tem', 'annulUsed')).toBe(true);
+  });
+
+  it('aucun condamné (minuteur sans bulletin) : pouvoir non consommé', () => {
+    const t = act(act(dayOne(), day('tem')), timeout);
+    expect(liftedLog(t)).toEqual([]);
+    expect(roleState(t, 'tem', 'annulUsed')).toBe(false);
+    expect(apply(endNight(t), day('tem'), first).ok).toBe(true);
+  });
+
+  it('la déclaration d’un jour reste sans effet le jour suivant', () => {
+    let s = act(act(dayOne(), day('tem')), timeout);
+    s = voteAgainst(endNight(s), 'a', ['wolf', 'b', 'c']);
+    expect(isAlive(s, 'a')).toBe(false);
+    expect(liftedLog(s)).toEqual([]);
+    expect(roleState(s, 'tem', 'annulUsed')).toBe(false);
+  });
+
+  it('refuse la nuit : WRONG_PHASE', () => {
+    rejects(start(TEM5), day('tem'), 'WRONG_PHASE');
+  });
+
+  it('refuse à une Tempérance morte : PLAYER_DEAD', () => {
+    const s = playNight(start(TEM5), eats(start(TEM5), 'tem'));
+    expect(isAlive(s, 'tem')).toBe(false);
+    rejects(s, day('tem'), 'PLAYER_DEAD');
+  });
+
+  it('refuse un rôle sans pouvoir de jour et un inconnu', () => {
+    const s = dayOne();
+    rejects(s, day('a'), 'NOT_YOUR_TURN');
+    rejects(s, day('wolf'), 'NOT_YOUR_TURN');
+    rejects(s, day('ghost'), 'UNKNOWN_PLAYER');
+  });
+
+  it('refuse un choix invalide, des cibles, et une absence d’options', () => {
+    const s = dayOne();
+    rejects(s, day('tem', []), 'INVALID_CHOICE');
+    rejects(s, day('tem', ['x']), 'INVALID_CHOICE');
+    rejects(s, day('tem', ['annul', 'annul']), 'INVALID_CHOICE');
+    rejects(s, day('tem', ['annul', 'x']), 'INVALID_CHOICE');
+    rejects(s, day('tem', ['annul'], ['a']), 'INVALID_TARGET');
+    rejects(s, { type: 'day', playerId: 'tem', targets: [] }, 'INVALID_CHOICE');
+  });
+
+  it('peut s’épargner elle-même', () => {
+    const s = everyoneVotes(act(dayOne(), day('tem')), 'tem');
+    expect(isAlive(s, 'tem')).toBe(true);
+    expect(liftedLog(s)).toHaveLength(1);
+  });
+
+  it('une déclaration faite après des bulletins s’applique quand même', () => {
+    let s = dayOne();
+    for (const id of ['wolf', 'b']) s = act(s, vote(id, 'a'));
+    s = castVotes(act(s, day('tem')), [
+      ['c', 'a'],
+      ['tem', 'a'],
+      ['a', null],
+    ]);
+    expect(isAlive(s, 'a')).toBe(true);
+  });
+
+  it('n’intercepte pas un coup de nuit, ni pour un porteur mort pendant le jour', () => {
+    const killed = playNight(start(TEM5), eats(start(TEM5), 'a'));
+    expect(isAlive(killed, 'a')).toBe(false);
+    expect(liftedLog(killed)).toEqual([]);
+    // Porteur mort avec une déclaration du jour (état forgé : le moteur ne le produit pas).
+    const declared = act(dayOne(), day('tem'));
+    const dead: GameState = {
+      ...declared,
+      players: declared.players.map((p) => (p.id === 'tem' ? { ...p, alive: false } : p)),
+    };
+    const s = voteAgainst(dead, 'a', ['wolf', 'b', 'c']);
+    expect(isAlive(s, 'a')).toBe(false);
+    expect(liftedLog(s)).toEqual([]);
+  });
+});
+
+describe('Le Soleil', () => {
+  const night1 = (pick: PlayerId[]) => playNight(start(SUN5), { sun: { targets: pick } });
+
+  it('sa cible survit au vote du jour même en tête : personne n’est éliminé, pas même le second', () => {
+    const s = castVotes(night1(['a']), [
+      ['wolf', 'a'],
+      ['sun', 'a'],
+      ['b', 'a'],
+      ['c', 'a'],
+      ['a', 'b'],
+    ]);
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(isAlive(s, 'b')).toBe(true);
+    expect(deaths(s)).toEqual([]);
+    expect(liftedLog(s)).toEqual([
+      { event: { kind: 'sentenceLifted', player: 'a' }, visibleTo: 'all' },
+    ]);
+    expect(phaseOf(s)).toBe('night');
+  });
+
+  it('elle meurt normalement au jour suivant si elle n’est pas redésignée', () => {
+    let s = everyoneVotes(night1(['a']), 'a');
+    expect(isAlive(s, 'a')).toBe(true);
+    s = playNight(s, { sun: { targets: ['b'] } });
+    s = everyoneVotes(s, 'a');
+    expect(isAlive(s, 'a')).toBe(false);
+    expect(liftedLog(s)).toHaveLength(1);
+  });
+
+  it('refuse soi-même, un inconnu, deux cibles et un mort : INVALID_TARGET', () => {
+    const atSun = skipTo(start(SUN5), 'SUN');
+    rejects(atSun, night('sun', ['sun']), 'INVALID_TARGET');
+    rejects(atSun, night('sun', ['ghost']), 'INVALID_TARGET');
+    rejects(atSun, night('sun', ['a', 'b']), 'INVALID_TARGET');
+    // Un mort : c est tué la nuit 1, personne n'est éliminé le jour 1.
+    let s = playNight(start(SUN5), eats(start(SUN5), 'c'));
+    s = skipTo(act(s, timeout), 'SUN');
+    rejects(s, night('sun', ['c']), 'INVALID_TARGET');
+  });
+
+  it('refuse la même cible deux nuits de suite', () => {
+    const s = skipTo(everyoneVotes(night1(['a']), 'a'), 'SUN');
+    rejects(s, night('sun', ['a']), 'INVALID_TARGET');
+    expect(apply(s, night('sun', ['b']), first).ok).toBe(true);
+  });
+
+  it('refuse des options : INVALID_CHOICE', () => {
+    rejects(skipTo(start(SUN5), 'SUN'), night('sun', ['a'], ['x']), 'INVALID_CHOICE');
+  });
+
+  it('une nuit sans choix (minuteur) remet l’interdiction à zéro', () => {
+    let s = everyoneVotes(night1(['a']), 'a');
+    s = playNight(s); // Le Soleil n'a pas choisi
+    expect(roleState(s, 'sun', 'lit')).toBeNull();
+    // Plus d'immunité : le vote peut frapper `a` ce jour-là.
+    expect(isAlive(everyoneVotes(s, 'a'), 'a')).toBe(false);
+    // Et la nuit suivante, `a` est de nouveau désignable.
+    const t = skipTo(act(s, timeout), 'SUN');
+    expect(phaseOf(t)).toBe('night');
+    expect(apply(t, night('sun', ['a']), first).ok).toBe(true);
+  });
+
+  it('l’immunité tient si Le Soleil meurt cette nuit-là, mais pas au jour suivant', () => {
+    let s = playNight(start(SUN5), { ...eats(start(SUN5), 'sun'), sun: { targets: ['a'] } });
+    expect(isAlive(s, 'sun')).toBe(false);
+    s = voteAgainst(s, 'a', ['wolf', 'b', 'c']);
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(liftedLog(s)).toHaveLength(1);
+    s = voteAgainst(playNight(s), 'a', ['wolf', 'b', 'c']);
+    expect(isAlive(s, 'a')).toBe(false);
+  });
+
+  it('ne protège pas des loups', () => {
+    const s = playNight(start(SUN5), { ...eats(start(SUN5), 'a'), sun: { targets: ['a'] } });
+    expect(isAlive(s, 'a')).toBe(false);
+  });
+
+  it('n’avertit pas la cible, et voter contre elle est accepté sans erreur', () => {
+    const s = night1(['a']);
+    expect(apply(s, vote('b', 'a'), first).ok).toBe(true);
+    expect(events(s)).toEqual(events(playNight(start(SUN5))));
+  });
+});
+
+describe('Interactions du vote (Empereur, Tempérance, Soleil)', () => {
+  const day1 = () => playNight(start(VOTE14), { cupid: { targets: ['a', 'b'] } });
+
+  /** Lève la sentence contre `target` au jour 1, par Le Soleil ou par Tempérance. */
+  function lift(mechanism: 'sun' | 'tem', target: PlayerId): GameState {
+    if (mechanism === 'tem') return everyoneVotes(act(day1(), day('tem')), target);
+    const s = playNight(start(VOTE14), {
+      cupid: { targets: ['a', 'b'] },
+      sun: { targets: [target] },
+    });
+    return everyoneVotes(s, target);
+  }
+
+  describe.each(['sun', 'tem'] as const)('sentence levée par %s', (mechanism) => {
+    it('pas de verdict de La Justice', () => {
+      const s = lift(mechanism, 'a');
+      expect(isAlive(s, 'a')).toBe(true);
+      expect(liftedLog(s)).toHaveLength(1);
+      expect(verdicts(s)).toEqual([]);
+    });
+
+    it('pas de tir de La Tour', () => {
+      const s = lift(mechanism, 'hunter');
+      expect(isAlive(s, 'hunter')).toBe(true);
+      expect(phaseOf(s)).toBe('night');
+      expect(queueOf(s)).toBeNull();
+    });
+
+    it('pas de révélation de L’Étoile', () => {
+      const s = lift(mechanism, 'star');
+      expect(isAlive(s, 'star')).toBe(true);
+      expect(phaseOf(s)).toBe('night');
+      // Le seul rôle révélé reste celui de L'Empereur.
+      expect(revealedLog(s)).toHaveLength(1);
+    });
+
+    it('pas de chagrin d’amour', () => {
+      const s = lift(mechanism, 'a');
+      expect(isAlive(s, 'b')).toBe(true);
+      expect(deaths(s)).toEqual([]);
+    });
+
+    it('le bouclier du Chariot n’est pas consommé', () => {
+      const s = lift(mechanism, 'chariot');
+      expect(isAlive(s, 'chariot')).toBe(true);
+      expect(roleState(s, 'chariot', 'shieldUsed')).toBe(false);
+      // Il reste disponible : la nuit suivante, les loups échouent encore.
+      const n = playNight(s, eats(s, 'chariot'));
+      expect(isAlive(n, 'chariot')).toBe(true);
+      expect(roleState(n, 'chariot', 'shieldUsed')).toBe(true);
+    });
+
+    it('la résistance de La Force n’est pas consommée', () => {
+      const s = lift(mechanism, 'force');
+      expect(isAlive(s, 'force')).toBe(true);
+      expect(roleState(s, 'force', 'resisted')).toBe(false);
+      const n = playNight(s, eats(s, 'force'));
+      expect(isAlive(n, 'force')).toBe(true);
+      expect(roleState(n, 'force', 'resisted')).toBe(true);
+    });
+
+    it('un loup ainsi épargné survit au vote', () => {
+      const s = lift(mechanism, 'wolf1');
+      expect(isAlive(s, 'wolf1')).toBe(true);
+      expect(liftedLog(s)).toHaveLength(1);
+    });
+  });
+
+  it('La Mort peut empoisonner l’immunisé du Soleil', () => {
+    const s = playNight(start(VOTE14), { sun: { targets: ['a'] }, witch: { targets: ['a'] } });
+    expect(isAlive(s, 'a')).toBe(false);
+  });
+
+  it('le chagrin atteint l’immunisé du Soleil', () => {
+    const s = playNight(start(VOTE14), {
+      cupid: { targets: ['a', 'b'] },
+      sun: { targets: ['a'] },
+      ...eats(start(VOTE14), 'b'),
+    });
+    expect(isAlive(s, 'b')).toBe(false);
+    expect(isAlive(s, 'a')).toBe(false);
+  });
+
+  it('le tir de La Tour atteint l’immunisé du Soleil', () => {
+    let s = playNight(start(VOTE14), { sun: { targets: ['a'] } });
+    s = everyoneVotes(s, 'hunter');
+    expect(queueOf(s)).toEqual(['hunter']);
+    s = act(s, shoot('hunter', ['a']));
+    expect(isAlive(s, 'a')).toBe(false);
+  });
+
+  it('les loups atteignent l’immunisé du Soleil', () => {
+    const s = playNight(start(VOTE14), { ...eats(start(VOTE14), 'a'), sun: { targets: ['a'] } });
+    expect(isAlive(s, 'a')).toBe(false);
+  });
+
+  it('Soleil et Tempérance sur le même condamné : un seul sentenceLifted', () => {
+    const s0 = playNight(start(VOTE14), { sun: { targets: ['a'] } });
+    const s = everyoneVotes(act(s0, day('tem')), 'a');
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(liftedLog(s)).toHaveLength(1);
+  });
+
+  describe('ordre d’interception : celui de state.players', () => {
+    // Le moteur consulte `intercept` joueur par joueur, dans l'ordre de `state.players`, et le
+    // premier qui écarte le coup arrête la consultation : celui qui précède l'autre intercepte,
+    // l'autre n'est pas consommé.
+    const setup = (order: Record<PlayerId, RoleId>) => {
+      const s = act(playNight(start(order), { sun: { targets: ['a'] } }), day('tem'));
+      return everyoneVotes(s, 'a');
+    };
+
+    it('Le Soleil placé avant Tempérance intercepte : Tempérance reste disponible', () => {
+      const s = setup({
+        wolf: 'MOON',
+        sun: 'SUN',
+        tem: 'TEMPERANCE',
+        a: 'FOOL',
+        b: 'FOOL',
+        c: 'FOOL',
+      });
+      expect(liftedLog(s)).toHaveLength(1);
+      expect(roleState(s, 'tem', 'annulUsed')).toBe(false);
+      expect(apply(endNight(s), day('tem'), first).ok).toBe(true);
+    });
+
+    it('Tempérance placée avant Le Soleil intercepte : son pouvoir est consommé', () => {
+      const s = setup({
+        wolf: 'MOON',
+        tem: 'TEMPERANCE',
+        sun: 'SUN',
+        a: 'FOOL',
+        b: 'FOOL',
+        c: 'FOOL',
+      });
+      expect(liftedLog(s)).toHaveLength(1);
+      expect(roleState(s, 'tem', 'annulUsed')).toBe(true);
+    });
+  });
+
+  it('L’Empereur seul condamne par ses 2 voix, et Tempérance lève la sentence', () => {
+    const s = voteAgainst(act(day1(), day('tem')), 'a', ['emp']);
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(liftedLog(s)).toHaveLength(1);
+    expect(roleState(s, 'tem', 'annulUsed')).toBe(true);
+  });
+});
+
+describe('viewFor — Empereur, Tempérance, Soleil', () => {
+  const others = (s: GameState, except: PlayerId) =>
+    s.players.map((p) => p.id).filter((id) => id !== except);
+
+  it('la déclaration de Tempérance est invisible des autres joueurs', () => {
+    const before = endNight(start(TEM5));
+    const after = act(before, day('tem'));
+    for (const id of others(after, 'tem')) {
+      expect(viewFor(after, id), id).toEqual(viewFor(before, id));
+      expect(JSON.stringify(viewFor(after, id)), id).not.toMatch(/annul/);
+    }
+    expect(viewFor(after, 'tem')?.you.roleState).toEqual({ annulUsed: false, annulRound: 1 });
+  });
+
+  it('le choix du Soleil est invisible des autres, la cible comprise, avant et après la clôture', () => {
+    const without = playNight(start(SUN5));
+    const lit = playNight(start(SUN5), { sun: { targets: ['a'] } });
+    for (const id of others(lit, 'sun')) {
+      expect(viewFor(lit, id), id).toEqual(viewFor(without, id));
+      expect(JSON.stringify(viewFor(lit, id)), id).not.toMatch(/litRound|"lit"/);
+    }
+    const closed = everyoneVotes(lit, 'a');
+    expect(isAlive(everyoneVotes(without, 'a'), 'a')).toBe(false);
+    for (const id of others(closed, 'sun')) {
+      const seen = viewFor(closed, id)?.events.filter((e) => e.kind === 'sentenceLifted');
+      expect(seen, id).toEqual([{ kind: 'sentenceLifted', player: 'a' }]);
+      expect(JSON.stringify(viewFor(closed, id)?.events), id).not.toMatch(/sun|SUN/);
+    }
+    // La cible n'est pas prévenue : ses événements sont ceux de n'importe quel témoin.
+    expect(viewFor(closed, 'a')?.events).toEqual(viewFor(closed, 'b')?.events);
+  });
+
+  it('sentenceLifted ne nomme ni auteur ni pouvoir', () => {
+    const s = everyoneVotes(act(endNight(start(TEM5)), day('tem')), 'a');
+    for (const p of s.players) {
+      const seen = viewFor(s, p.id)?.events.filter((e) => e.kind === 'sentenceLifted');
+      expect(seen, p.id).toHaveLength(1);
+      expect(Object.keys(seen?.[0] ?? {}).sort(), p.id).toEqual(['kind', 'player']);
+    }
+  });
+});
+
+describe('pureté avec L’Empereur, Tempérance et Le Soleil', () => {
+  function deepFreeze<T>(value: T): T {
+    if (typeof value === 'object' && value !== null) {
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+
+  /** Joue la séquence en gelant chaque état, et vérifie qu'aucun n'a été modifié ensuite. */
+  function playSequence(): GameState {
+    let s = deepFreeze(start(VOTE14));
+    const history: { before: unknown; state: GameState }[] = [];
+    const play = (action: Action) => {
+      history.push({ before: JSON.parse(JSON.stringify(s)) as unknown, state: s });
+      s = deepFreeze(act(s, action));
+    };
+    const everyoneAgainstA = () => {
+      for (const p of s.players.filter((pl) => pl.alive)) {
+        play(vote(p.id, p.id === 'a' ? null : 'a'));
+      }
+    };
+    // Nuit 1 : Le Soleil éclaire `a`.
+    play(night('cupid', ['b', 'force']));
+    play(night('wolf1', ['force']));
+    play(night('wolf2', ['force']));
+    play(night('sun', ['a']));
+    play(timeout); // La Mort ne choisit rien
+    // Jour 1 : Tempérance déclare, tout le monde vote contre `a` (L'Empereur pèse 2).
+    play(day('tem'));
+    everyoneAgainstA();
+    expect(isAlive(s, 'a')).toBe(true);
+    // Nuit 2 puis jour 2 : Le Soleil ne choisit personne, Tempérance (non consommée) intercepte.
+    while (s.phase.kind === 'night') play(timeout);
+    play(day('tem'));
+    everyoneAgainstA();
+    for (const { before, state } of history) expect(state).toEqual(before);
+    return s;
+  }
+
+  it('day, nuit du Soleil, vote pondéré et interception ne mutent jamais l’état reçu', () => {
+    const s = playSequence();
+    expect(isAlive(s, 'a')).toBe(true);
+    expect(liftedLog(s)).toHaveLength(2);
+  });
+
+  it('une même séquence redonne le même état (rejouabilité)', () => {
+    expect(playSequence()).toEqual(playSequence());
+  });
+
+  it('une action refusée ne modifie pas l’état', () => {
+    const s = deepFreeze(endNight(start(TEM5)));
+    const before = JSON.parse(JSON.stringify(s)) as unknown;
+    expect(apply(s, day('tem', ['x']), first).ok).toBe(false);
+    expect(s).toEqual(before);
+  });
+});

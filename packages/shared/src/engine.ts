@@ -15,6 +15,7 @@ import {
   type GameState,
   type Hit,
   type NightPhase,
+  type Player,
   type PlayerId,
   type Result,
   type Winner,
@@ -30,6 +31,16 @@ import {
 export type Action =
   | {
       readonly type: 'night';
+      readonly playerId: PlayerId;
+      readonly targets: readonly PlayerId[];
+      readonly options?: readonly string[];
+    }
+  /**
+   * Pouvoir de jour (`RoleHandler.day`), exercé pendant le vote : ni la phase ni les bulletins
+   * ne changent, le vote n'est pas clos.
+   */
+  | {
+      readonly type: 'day';
       readonly playerId: PlayerId;
       readonly targets: readonly PlayerId[];
       readonly options?: readonly string[];
@@ -94,6 +105,8 @@ export function apply(state: GameState, action: Action, rng: Rng): Result {
   switch (action.type) {
     case 'night':
       return submitNight(state, action, rng);
+    case 'day':
+      return submitDay(state, action);
     case 'vote':
       return submitVote(state, action);
     case 'deathAction':
@@ -231,11 +244,30 @@ function submitVote(state: GameState, action: Extract<Action, { type: 'vote' }>)
   return ok(everyoneVoted ? resolveDay(state, votes) : { ...state, phase: { ...phase, votes } });
 }
 
-/** Le plus voté est éliminé. Égalité ou aucun vote : personne. */
+function submitDay(state: GameState, action: Extract<Action, { type: 'day' }>): Result {
+  if (state.phase.kind !== 'day') return fail('WRONG_PHASE');
+  const actor = findPlayer(state, action.playerId);
+  if (actor === undefined) return fail('UNKNOWN_PLAYER');
+  if (!actor.alive) return fail('PLAYER_DEAD');
+  const handler = HANDLERS[actor.role].day;
+  if (handler === undefined) return fail('NOT_YOUR_TURN');
+  const choice = { targets: action.targets, options: action.options ?? [] };
+  const error = handler.validate(state, actor, choice);
+  if (error !== null) return fail(error);
+  return ok(handler.resolve(state, actor, choice));
+}
+
+/**
+ * Le plus voté est éliminé. Égalité ou aucun vote : personne. Un bulletin pèse
+ * `voteWeight` (1 par défaut) ; les bulletins bruts restent ceux transmis aux témoins.
+ */
 function resolveDay(state: GameState, votes: DayPhase['votes']): GameState {
   const tally = new Map<PlayerId, number>();
-  for (const target of Object.values(votes)) {
-    if (target !== null) tally.set(target, (tally.get(target) ?? 0) + 1);
+  for (const [voter, target] of Object.entries(votes)) {
+    if (target === null) continue;
+    const voterRole = findPlayer(state, voter)?.role;
+    const weight = voterRole === undefined ? 1 : (ROLES[voterRole].voteWeight ?? 1);
+    tally.set(target, (tally.get(target) ?? 0) + weight);
   }
   const max = Math.max(0, ...tally.values());
   const leaders = [...tally].filter(([, n]) => n === max).map(([id]) => id);
@@ -265,11 +297,30 @@ function strike(
   for (const { target, source } of hits) {
     const player = findPlayer(next, target);
     if (player === undefined || !player.alive) continue;
-    const absorbed = HANDLERS[player.role].onAttacked?.(next, player, { cause, source }) ?? null;
+    const hit: Hit = { cause, source };
+    const intercepted = interceptHit(next, player, hit);
+    if (intercepted !== null) {
+      next = intercepted;
+      continue;
+    }
+    const absorbed = HANDLERS[player.role].onAttacked?.(next, player, hit) ?? null;
     if (absorbed === null) victims.push(target);
     else next = absorbed;
   }
   return kill(next, victims, cause, votes);
+}
+
+/**
+ * Consulte `intercept` de chaque joueur (mort ou vif), dans l'ordre de `state.players`, en
+ * relisant le porteur à jour ; le premier qui renvoie un état écarte le coup.
+ */
+function interceptHit(state: GameState, target: Player, hit: Hit): GameState | null {
+  for (const { id } of state.players) {
+    const holder = findPlayer(state, id);
+    const result = holder && HANDLERS[holder.role].intercept?.(state, holder, target, hit);
+    if (result) return result;
+  }
+  return null;
 }
 
 /**

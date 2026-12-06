@@ -31,6 +31,8 @@ export interface RoleDefinition {
   readonly firstNightOnly?: boolean;
   /** Les loups se reconnaissent entre eux ; la plupart des rôles non. */
   readonly knowsAllies: boolean;
+  /** Poids du bulletin au vote du jour ; 1 si absent. */
+  readonly voteWeight?: number;
   /** Clé i18n de la description montrée au joueur. */
   readonly i18nKey: string;
 }
