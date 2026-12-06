@@ -26,6 +26,14 @@ Versions : [SemVer](https://semver.org/lang/fr/).
   cascade, pouvoirs de mort, conditions de victoire, et vue filtrée par joueur (`viewFor`).
   Voir `docs/ENGINE.md`.
 
+### Corrigé
+
+- Création de salons (#11) : `Origin` exigée et débit limité (`429`), Node et Cloudflare ; voir `docs/DEPLOY.md`.
+- Connexions anonymes (#11) : au plafond de 32, la plus ancienne non identifiée est évincée.
+- Pseudos (#11) : caractères invisibles retirés, doublons détectés (NFKC, casse repliée).
+- `CORS_ORIGINS` du `wrangler.toml` (#11) : exemple remplacé par `https://client.invalid`, inoffensif.
+- Message d'erreur `SESSION_SECRET` (#11) : même commande de génération que `docs/DEPLOY.md`.
+
 ### Modifié
 
 - Hébergement : cible proposée Cloudflare Workers + Durable Objects (plan gratuit), à valider par le

@@ -217,13 +217,55 @@ describe("connexions (API d'hibernation)", () => {
     expect(stored(state.storage).members.map((m) => m.connected)).toEqual([false, false]);
   });
 
-  it('refuse la connexion quand le salon est plein', async () => {
-    const { state, object } = make();
-    await initRoom(object);
-    for (let i = 0; i < 32; i++) await connect(object, state);
-    const { socket } = await connect(object, state);
-    expect(socket.messages.at(-1)).toEqual({ type: 'closed', code: 'ROOM_FULL' });
-    expect(socket.closedWith).toBe(4004);
+  it('salon plein de connexions : la plus ancienne anonyme est évincée, sans écriture, même après hibernation', async () => {
+    const first = make();
+    await initRoom(first.object);
+    // 11 joueurs identifiés (les plus anciens), puis 21 connexions anonymes : 32, le plafond.
+    const members: FakeSocket[] = [];
+    for (let i = 0; i < 11; i++) {
+      const socket = (await connect(first.object, first.state)).socket;
+      await say(first.object, socket, { type: 'join', name: `Joueur${String(i)}` });
+      members.push(socket);
+    }
+    const anonymous: FakeSocket[] = [];
+    for (let i = 0; i < 21; i++) anonymous.push((await connect(first.object, first.state)).socket);
+    expect(first.state.sockets).toHaveLength(32);
+    for (const socket of [...members, ...anonymous]) expect(socket.closedWith).toBeNull();
+
+    // Le DO s'endort puis se réveille sur le même stockage et les mêmes sockets.
+    const woken = make(new FakeState(first.state.storage, first.state.sockets));
+    await woken.state.ready();
+    const { writes, alarmWrites } = woken.state.storage;
+    const cache = (woken.object as unknown as { sockets: Map<string, unknown> }).sockets;
+    const connIdOf = (socket: FakeSocket): string =>
+      (socket.attachment as { connId: string }).connId;
+    expect(cache.size).toBe(32);
+
+    const { response, socket: fresh } = await connect(woken.object, woken.state);
+    expect(response.status).toBe(101);
+    // Ouvrir une connexion n'écrit rien (ni put, ni setAlarm) : pas de minuterie par connexion.
+    expect(woken.state.storage.writes).toBe(writes);
+    expect(woken.state.storage.alarmWrites).toBe(alarmWrites);
+    // Une et une seule socket est évincée : une anonyme, avec closed NOT_AUTHENTICATED (code générique).
+    const evicted = anonymous.filter((s) => s.closedWith !== null);
+    expect(evicted).toHaveLength(1);
+    const [victim] = evicted as [FakeSocket];
+    expect(victim.messages).toEqual([{ type: 'closed', code: 'NOT_AUTHENTICATED' }]);
+    expect(victim.closedWith).toBe(4000);
+    for (const socket of members) expect(socket.closedWith).toBeNull();
+    expect(fresh.closedWith).toBeNull();
+    expect(fresh.messages).toEqual([]);
+    // La nouvelle connexion peut s'identifier.
+    await say(woken.object, fresh, { type: 'join', name: 'Nouvelle' });
+    expect(fresh.messages[0]?.type).toBe('welcome');
+    // Le webSocketClose de la socket évincée la retire du cache, sans effet sur le salon.
+    const victimId = connIdOf(victim);
+    expect(cache.has(victimId)).toBe(true);
+    const snapshot = woken.state.storage.data.get('state');
+    await woken.object.webSocketClose(victim as unknown as WebSocket);
+    expect(cache.has(victimId)).toBe(false);
+    expect(stored(woken.state.storage).members).toHaveLength(12);
+    expect(woken.state.storage.data.get('state')).toBe(snapshot);
   });
 
   it('une reprise de session ferme l’ancienne connexion', async () => {

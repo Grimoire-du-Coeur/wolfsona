@@ -92,7 +92,7 @@ diffusion aveugle. Règle 1 de [CONTRIBUTING.md](../CONTRIBUTING.md) : rien de c
 | `chat` | Un message : canal, auteur, pseudo, texte, heure | Envoyé aux seuls destinataires du canal (public : tous ; loups : loups vivants ; morts : morts), figés à l'envoi |
 | `chatHistory` | Les messages déjà reçus par ce joueur | Filtré sur la liste de destinataires figée à l'envoi, jamais sur l'état courant (un nouveau mort ne lit pas le chat des loups) |
 | `error` | Un code, et la `ref` du message fautif | Un code seul, sans texte ; renvoyé au seul émetteur. Les refus de chat sont contrôlés par permission avant l'état de la phase |
-| `closed` | Un code (`SESSION_REPLACED`, `KICKED`, `ROOM_EXPIRED`, `ROOM_FULL`, `ROOM_NOT_FOUND`) | Un code seul, envoyé juste avant la fermeture de la connexion |
+| `closed` | Un code (`SESSION_REPLACED`, `KICKED`, `ROOM_EXPIRED`, `ROOM_FULL`, `ROOM_NOT_FOUND`, `NOT_AUTHENTICATED`) | Un code seul, envoyé juste avant la fermeture de la connexion |
 
 Hors `ServerMessage` : sur Cloudflare, le texte `pong` répond à `ping` sans réveiller le
 Durable Object. Les routes HTTP ne renvoient que des informations publiques (`/rooms/:code` :
@@ -116,7 +116,8 @@ Codes du moteur, relayés tels quels (`ENGINE_ERROR_CODES`) : `BAD_PLAYER_COUNT`
 `DUPLICATE_PLAYER`, `INVALID_COMPOSITION`, `UNKNOWN_PLAYER`, `PLAYER_DEAD`, `WRONG_PHASE`,
 `NOT_YOUR_TURN`, `INVALID_TARGET`, `INVALID_CHOICE`, `ABILITY_SPENT`.
 
-Les routes HTTP utilisent en plus `METHOD_NOT_ALLOWED` et `NOT_FOUND` (corps JSON `{ "code": ... }`),
+Les routes HTTP utilisent en plus `METHOD_NOT_ALLOWED`, `NOT_FOUND`, `FORBIDDEN` (`POST /rooms`
+sans `Origin` autorisée) et `RATE_LIMITED` (429, avec `Retry-After`) (corps JSON `{ "code": ... }`),
 à traduire aussi si le client les affiche. Côté Cloudflare, le Durable Object répond en interne
 `ROOM_EXISTS` et `UPGRADE_REQUIRED` : le Worker ne les relaie pas tels quels au client.
 

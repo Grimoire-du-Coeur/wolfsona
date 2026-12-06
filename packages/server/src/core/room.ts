@@ -78,7 +78,7 @@ import type {
 } from '../protocol/index.js';
 import type { RoomConfig } from './config.js';
 import { generateMessageId } from './ids.js';
-import { cleanText, nameKey, stableStringify, textLength } from './text.js';
+import { cleanName, cleanText, nameKey, stableStringify, textLength } from './text.js';
 
 export interface RoomMember {
   readonly id: PlayerId;
@@ -300,9 +300,9 @@ function onJoin(
   if (state.members.some((m) => m.id === playerId)) return onConnect(state, playerId);
   if (state.status !== 'lobby') return reject(state, playerId, 'GAME_ALREADY_STARTED');
   if (state.members.length >= deps.config.maxPlayers) return reject(state, playerId, 'ROOM_FULL');
-  const name = cleanText(rawName);
+  const name = cleanName(rawName);
   const length = textLength(name);
-  if (length < 1 || length > deps.config.maxNameLength) {
+  if (length < 1 || length > deps.config.maxNameLength || nameKey(name) === '') {
     return reject(state, playerId, 'NAME_INVALID');
   }
   if (state.members.some((m) => nameKey(m.name) === nameKey(name))) {

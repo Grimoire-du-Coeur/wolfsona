@@ -94,6 +94,26 @@ describe('salon d’attente', () => {
     expect(bench.state.members).toHaveLength(1);
   });
 
+  it('refuse pseudos invisibles et doublons déguisés (Unicode)', () => {
+    const bench = new Bench();
+    bench.join('a', 'alice');
+    expect(errorOf(bench.join('b', 'Alice\u200B'), 'b')).toEqual(['NAME_TAKEN']);
+    expect(errorOf(bench.join('b', '\uFF21lice'), 'b')).toEqual(['NAME_TAKEN']);
+    expect(errorOf(bench.join('b', 'ALICE'), 'b')).toEqual(['NAME_TAKEN']);
+    for (const raw of ['\u200B', '\u2800', '\u3164', '\u200D']) {
+      expect(errorOf(bench.join('b', raw), 'b')).toEqual(['NAME_INVALID']);
+    }
+    for (const raw of ['\u034F', '\uFE0F', '\u{E0100}', '\u17B4']) {
+      expect(errorOf(bench.join('b', raw), 'b')).toEqual(['NAME_INVALID']);
+    }
+    expect(errorOf(bench.join('b', 'Alice\uFE0F'), 'b')).toEqual(['NAME_TAKEN']);
+    expect(errorOf(bench.join('b', 'Alice\u034F'), 'b')).toEqual(['NAME_TAKEN']);
+    bench.join('c', 'Straße');
+    expect(errorOf(bench.join('d', 'STRASSE'), 'd')).toEqual(['NAME_TAKEN']);
+    bench.join('e', 'Eve\u202E');
+    expect(bench.state.members.find((m) => m.id === 'e')?.name).toBe('Eve');
+  });
+
   it('refuse le 13e membre', () => {
     const bench = new Bench();
     bench.fill(12);
@@ -283,6 +303,14 @@ describe('action', () => {
 });
 
 describe('chat', () => {
+  it('retire les contrôles bidi mais garde un emoji composé par ZWJ', () => {
+    const bench = new Bench();
+    bench.fill(2);
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    bench.say('p0', { type: 'chat', channel: 'public', text: `a\u202Eb ${family}` });
+    expect(bench.sent('p1', 'chat')[0]).toMatchObject({ message: { text: `ab ${family}` } });
+  });
+
   it('public ouvert en salon d’attente ; texte nettoyé et borné', () => {
     const bench = new Bench();
     bench.fill(2);

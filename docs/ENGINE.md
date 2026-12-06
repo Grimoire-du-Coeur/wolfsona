@@ -98,7 +98,7 @@ dans le commentaire en tête de `room.ts`).
 |---|---|
 | Durées par défaut | Étape de nuit 45 s, jour 240 s, pouvoir de mort 30 s. Réglables par `NIGHT_STEP_SECONDS`, `DAY_SECONDS`, `DEATH_ACTION_SECONDS` (1 s à 24 h) |
 | Code de salon | 5 caractères parmi `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (sans I, L, O, 0, 1). Saisie insensible à la casse et aux espaces autour |
-| Pseudo | Normalisé (NFC), espaces réduits, caractères de contrôle retirés, 1 à 20 points de code, unique sans tenir compte de la casse. Ordre des refus à l'arrivée : partie déjà commencée, salon plein, pseudo invalide, pseudo pris |
+| Pseudo | Normalisé (NFC), espaces réduits, contrôles et **tous** les caractères de format retirés (un emoji composé par ZWJ s'y décompose) ; U+2800 et les remplisseurs hangul comptent comme des espaces ; 1 à 20 points de code. Unicité en NFKC avec casse repliée approchée (« ß » et « ss » se valent) ; les homoglyphes entre écritures (« а » cyrillique / « a » latin) ne sont pas traités. L'unicité ignore aussi les caractères « ignorables par défaut » (sélecteurs de variante, U+034F) ; un pseudo fait uniquement de tels caractères est refusé (NAME_INVALID). Ordre des refus à l'arrivée : partie déjà commencée, salon plein, pseudo invalide, pseudo pris |
 | Effectif | 6 à 12 joueurs (bornes du moteur) |
 | Hôte | Le premier arrivé. Au salon d'attente ou en fin de partie, s'il est absent ou déconnecté, le plus ancien membre connecté le devient, et l'ancien ne le redevient pas à son retour. Pendant la partie, l'hôte ne change pas (il n'a aucun pouvoir) |
 | Pouvoirs de l'hôte | Lancer la partie (`start`), exclure un joueur au salon d'attente (`kick`), relancer une partie (`playAgain`). Rien d'autre |
@@ -112,8 +112,10 @@ dans le commentaire en tête de `room.ts`).
 | Chat `wolves` | Loups vivants seulement, pendant toute la nuit ; fermé sinon. Tout autre joueur : interdit |
 | Chat `dead` | Les morts entre eux, à tout moment de la partie, jamais transmis à un vivant. Un vivant qui y écrit : interdit. Fermé au salon d'attente |
 | Destinataires | Figés à l'envoi (tous les membres, connectés ou non) : l'historique envoyé à la reconnexion est filtré sur cette liste, jamais sur l'état courant |
+| Texte du chat | Même nettoyage que le pseudo, mais ZWJ/ZWNJ sont conservés (emoji composés) ; contrôles bidi, étiquettes et autres caractères de format retirés |
 | Bornes du chat | Historique : les 200 derniers messages (canaux mêlés). Message : 500 points de code après nettoyage ; au-delà de 2000 (brut), le protocole refuse avant tout traitement |
-| Bornes du protocole | Message brut 4096 octets au plus ; 32 connexions ouvertes au plus par salon |
+| Création de salon | `POST /rooms` : `Origin` autorisée exigée (`403`), débit limité (`429`). Voir `docs/DEPLOY.md` |
+| Bornes du protocole | Message brut 4096 octets au plus ; 32 connexions par salon. Seules les connexions identifiées sont protégées : au plafond, la plus ancienne non identifiée reçoit `closed NOT_AUTHENTICATED` ; `ROOM_FULL` si toutes le sont. Pas de délai d'identification (pas d'alarme) |
 | Expirations | Salon d'attente sans connexion depuis 15 min ; partie terminée depuis 30 min ; âge maximal 24 h dans tous les cas. Une partie en cours sans connexion n'expire qu'à 24 h. À l'expiration, chaque connecté reçoit `closed ROOM_EXPIRED` |
 | `playAgain` | Hôte seulement, partie terminée seulement. Mêmes membres (déconnectés compris) et même code ; la partie repart du salon d'attente. **Tout le chat est vidé** : on ne conserve ni messages de loups, ni messages de morts |
 | Minuteur | Une seule échéance par phase ; au `timeout`, une seule résolution, puis l'échéance est réarmée même si le moteur échoue (pas de boucle chaude) |
