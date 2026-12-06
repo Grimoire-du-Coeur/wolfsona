@@ -7,6 +7,8 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Trois arcanes (lot 1/5 de l'extension) : III — L'Impératrice, VII — Le Chariot, XI — La Force ;
+  protections de nuit et résistances passives dans le moteur. Hors compositions par défaut.
 - Serveur temps réel (`@wolfsona/server`) : salons, arrivées par pseudo et code, hôte, chat à trois
   canaux (public, loups, morts), minuteurs de phase, jetons de reprise de session, expiration des
   salons. Choix de règles à valider dans `docs/ENGINE.md`.
