@@ -36,6 +36,12 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
     'role.devil':
       'Chaque nuit, tu tues seul un joueur ; ni loup ni villageois, tu ne gagnes que si tu es le dernier vivant.',
     'role.star': "En mourant, tu révèles à tous le rôle d'un joueur vivant de ton choix.",
+    'role.magician':
+      "Chaque nuit, tu désignes un joueur : jusqu'à l'aube, il paraît du camp opposé à qui le sonde ; tu gagnes avec les loups, sans les connaître.",
+    'role.fortune':
+      'Chaque nuit, tu désignes un autre joueur et la roue décide : le sonder, le protéger des attaques de la nuit, ou le rendre insoupçonnable au vote du lendemain.',
+    'role.judgement':
+      "Une fois dans la partie, la nuit, tu ramènes un mort à la vie : il se relève à l'aube tel qu'il est tombé.",
   },
   en: {
     'role.fool': 'No power: your only weapon is your voice during the debate.',
@@ -67,5 +73,11 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
     'role.devil':
       'Each night, you kill a player alone; neither wolf nor villager, you only win if you are the last one alive.',
     'role.star': 'When you die, you reveal to everyone the role of a living player of your choice.',
+    'role.magician':
+      'Each night, you designate a player: until dawn, they appear to be on the opposite side to anyone who probes them; you win with the wolves, without knowing them.',
+    'role.fortune':
+      "Each night, you designate another player and the wheel decides: probe them, shield them from the night's attacks, or make them above suspicion at the next day's vote.",
+    'role.judgement':
+      'Once per game, at night, you bring a dead player back to life: they rise at dawn just as they fell.',
   },
 };

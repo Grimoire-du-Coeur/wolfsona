@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { COMPOSITIONS, MAX_PLAYERS, MIN_PLAYERS, compositionFor } from './compositions.js';
-import { HANDLERS } from './handlers.js';
+import { FORTUNE_POWERS, HANDLERS } from './handlers.js';
 import { ROLE_TEXTS } from './i18n.js';
 import { ROLES, ROLE_IDS } from './registry.js';
 import { pick, pickIndex, shuffle } from './rng.js';
 
 describe('ROLES', () => {
-  it('contient les 19 rôles', () => {
-    expect(ROLE_IDS).toHaveLength(19);
+  it('contient les 22 rôles', () => {
+    expect(ROLE_IDS).toHaveLength(22);
   });
 
   it("porte l'identifiant de sa clé et un arcane unique", () => {
@@ -20,6 +20,9 @@ describe('ROLES', () => {
     const priorities = Object.fromEntries(ROLE_IDS.map((id) => [id, ROLES[id].nightPriority]));
     expect(priorities).toEqual({
       FOOL: undefined,
+      MAGICIAN: 45,
+      FORTUNE: 55,
+      JUDGEMENT: 90,
       PRIESTESS: 50,
       EMPRESS: 20,
       CHARIOT: undefined,
@@ -46,9 +49,12 @@ describe('ROLES', () => {
     expect(new Set(priorities).size).toBe(priorities.length);
   });
 
-  it("ne fait agir Les Amoureux que la première nuit et ne met que les loups dans l'autre camp", () => {
+  it("ne fait agir Les Amoureux que la première nuit et ne met que les loups et leur suiveur dans l'autre camp", () => {
     expect(ROLES.LOVERS.firstNightOnly).toBe(true);
-    expect(ROLE_IDS.filter((id) => ROLES[id].camp === 'wolves')).toEqual(['MOON']);
+    expect(ROLE_IDS.filter((id) => ROLES[id].camp === 'wolves').sort()).toEqual([
+      'MAGICIAN',
+      'MOON',
+    ]);
     expect(ROLE_IDS.filter((id) => ROLES[id].knowsAllies)).toEqual(['MOON']);
   });
 
@@ -71,6 +77,28 @@ describe('ROLES', () => {
     expect(ROLES.HIEROPHANT.knowsAllies).toBe(false);
     expect(HANDLERS.HIEROPHANT.night).toBeDefined();
     expect(HANDLERS.HIEROPHANT.initialState).toEqual({ conversionUsed: false });
+  });
+
+  it('range Le Bateleur, La Roue de Fortune et Le Jugement avec leurs données', () => {
+    expect(ROLES.MAGICIAN).toMatchObject({
+      camp: 'wolves',
+      follower: true,
+      nightPriority: 45,
+      maxCount: 1,
+      knowsAllies: false,
+    });
+    expect(ROLES.FORTUNE).toMatchObject({ camp: 'village', nightPriority: 55, maxCount: 1 });
+    expect(ROLES.JUDGEMENT).toMatchObject({ camp: 'village', nightPriority: 90, maxCount: 1 });
+    expect(ROLE_IDS.filter((id) => ROLES[id].follower === true)).toEqual(['MAGICIAN']);
+    expect(HANDLERS.FORTUNE.intercept).toBeTypeOf('function');
+    expect(FORTUNE_POWERS).toEqual(['PRIESTESS', 'EMPRESS', 'SUN']);
+  });
+
+  it('a un texte FR et EN non vide pour Le Bateleur, La Roue de Fortune et Le Jugement', () => {
+    for (const key of ['role.magician', 'role.fortune', 'role.judgement']) {
+      expect(ROLE_TEXTS.fr[key], `${key} FR`).toBeTruthy();
+      expect(ROLE_TEXTS.en[key], `${key} EN`).toBeTruthy();
+    }
   });
 
   it('a un texte FR et EN non vide pour Le Pape, Le Pendu et Le Diable', () => {

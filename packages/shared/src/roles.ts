@@ -43,6 +43,11 @@ export interface RoleDefinition {
    * porteur : un rôle qui se fait passer pour un autre camp.
    */
   readonly appearsAs?: Camp;
+  /**
+   * Suiveur : sert son camp sans en être un membre actif ; il ne suffit pas à empêcher la
+   * victoire du village.
+   */
+  readonly follower?: boolean;
   /** Clé i18n de la description montrée au joueur. */
   readonly i18nKey: string;
 }

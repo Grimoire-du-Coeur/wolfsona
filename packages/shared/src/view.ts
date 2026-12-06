@@ -70,10 +70,14 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView | null
       .filter((id) => id !== me.id),
   );
 
-  // Rôles révélés à tous par un événement public (ou visible de ce joueur) : même filtre que le journal.
+  // Rôles révélés par un événement visible de ce joueur (même filtre que le journal) : une
+  // révélation explicite, ou une mort (information déjà publique : le rôle d'un mort puis
+  // ressuscité reste affiché).
   const visibleLog = state.log.filter((e) => e.visibleTo === 'all' || e.visibleTo.includes(me.id));
   const revealed = new Set(
-    visibleLog.flatMap((e) => (e.event.kind === 'roleRevealed' ? [e.event.player] : [])),
+    visibleLog.flatMap((e) =>
+      e.event.kind === 'roleRevealed' || e.event.kind === 'death' ? [e.event.player] : [],
+    ),
   );
 
   const players = state.players.map((p) => ({
