@@ -2,3 +2,6 @@ dist/
 coverage/
 node_modules/
 *.md
+.claude/
+.wrangler/
+dist-worker/
