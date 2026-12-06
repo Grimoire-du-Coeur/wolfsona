@@ -8,7 +8,7 @@ ce qui est pris, ce qui est libre, et la règle du jeu derrière chaque carte.
 
 ---
 
-## Les 10 arcanes attribués
+## Les 13 arcanes attribués
 
 ### 0 — Le Mat · *Villageois* · Village
 
@@ -45,6 +45,19 @@ poison la même nuit : la première attaque est encaissée, la seconde tue. Seul
 Le Chariot est l'élan et l'armure : rien ne l'arrête la première fois.
 *Casse en dessous de 8 joueurs : une nuit perdue pour les loups pèse trop lourd.*
 
+### VIII — La Justice · *Justice* · Village
+
+Passive : quand le vote du village tue directement un joueur et qu'elle est vivante (sans être la
+condamnée), elle apprend en privé si la sentence était **juste** (le condamné n'est pas du camp
+village, jugé par le camp de son seul rôle : un couple mixte est ignoré) et si **au moins un loup a
+voté contre lui** (sans savoir qui). Rien pour le chagrin d'amour, ni pour le tir de La Tour, ni
+sans élimination ; le verdict tombe avant la cascade de chagrin. Quand le village exécute un
+joueur, elle apprend si la sentence était juste et si un loup l'a votée. La Justice est la balance :
+elle pèse la sentence et les voix. Le rôle des morts étant public, le verdict nu n'apprendrait rien :
+c'est la pesée des voix qui nourrit le débat.
+*Casse en dessous de 8 joueurs : trop peu de votants, « un loup a voté » désigne presque quelqu'un
+(une certitude s'il n'y a qu'un votant).*
+
 ### IX — L'Ermite · *Petite Fille* · Village
 
 Peut entrouvrir les yeux pendant le tour des loups et en apercevoir un. L'Ermite observe à
@@ -68,10 +81,29 @@ seule à pouvoir défaire ce que la nuit a fait.
 En mourant, abat immédiatement un joueur de son choix. La Tour, c'est l'effondrement soudain qui
 emporte ce qui l'entoure. Le seul rôle dont le pouvoir ne sert qu'une fois mort.
 
+### XVII — L'Étoile · *Étoile* · Village
+
+À sa mort, quelle qu'en soit la cause (loups, poison, vote, tir de La Tour, chagrin d'amour), elle
+peut révéler publiquement, à tous et aux loups compris, le rôle exact d'un joueur vivant autre
+qu'elle. Elle peut s'abstenir ; son minuteur expiré, il ne se passe rien. Avec La Tour dans la file,
+l'ordre est celui des morts. Elle agit même si l'issue de la partie est déjà jouée, et le rôle
+révélé reste visible de tous. En mourant, elle révèle à tous le rôle d'un joueur vivant de son
+choix. L'Étoile est la lumière qui reste après la chute : l'espoir légué au village.
+*Casse en dessous de 8 joueurs ou avec un seul loup : une révélation certaine pèse trop.*
+
 ### XVIII — La Lune · *Loup-Garou* · Loups
 
 Chaque nuit, les loups se concertent et dévorent une victime. Ils se connaissent entre eux.
 La Lune est l'arcane de l'illusion et du mensonge : rien n'y est ce qu'il paraît.
+
+### XXI — Le Monde · *Monde* · Village
+
+Avant la nuit 1, reçoit en privé la liste de tous les rôles de la partie, doublons et son propre rôle
+compris, triée dans l'ordre du registre (jamais dans celui des joueurs) ; la composition de départ
+est figée et n'est pas mise à jour. Aucune action. Dès le début, il connaît la liste exacte des
+rôles en jeu, mais pas qui les tient. Le Monde est l'achèvement : il voit le tout, pas les parties.
+*Casse si la composition est publique (compositions par défaut), où il n'apprend rien ; et en
+dessous de 8 joueurs, trop peu de rôles pour qu'un mensonge tienne.*
 
 ### Chariot ou Force ?
 
@@ -108,10 +140,13 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 > La Tour n'apparaît pas ici — elle se déclenche à la mort, pas pendant la nuit.
 > Le Chariot et La Force n'y figurent pas : leur résistance est passive, appliquée à l'aube ou au
 > moment du tir.
+>
+> Trois arcanes n'apparaissent pas non plus, faute de nuit : Le Monde agit au début de la partie,
+> La Justice au vote du jour et L'Étoile à la mort.
 
 ---
 
-## Les 12 arcanes encore libres
+## Les 9 arcanes encore libres
 
 Rien n'est figé. Les pistes ci-dessous sont des amorces, pas des décisions.
 
@@ -120,15 +155,12 @@ Rien n'est figé. Les pistes ci-dessous sont des amorces, pas des décisions.
 | I — Le Bateleur | Illusionniste : fait apparaître un joueur sous un faux camp |
 | IV — L'Empereur | Son vote compte double, mais son rôle est public |
 | V — Le Pape | Convertit un joueur à son camp, une fois dans la partie |
-| VIII — La Justice | Apprend, à la mort d'un joueur, si le village a eu raison |
 | X — La Roue de Fortune | Son pouvoir change chaque nuit, tiré au sort |
 | XII — Le Pendu | Gagne uniquement s'il est éliminé par le vote du village |
 | XIV — Tempérance | Peut annuler un vote du jour |
 | XV — Le Diable | Loup solitaire : gagne seul, les loups l'ignorent |
-| XVII — L'Étoile | À sa mort, révèle publiquement un rôle de son choix |
 | XIX — Le Soleil | Rend un joueur insoupçonnable pendant une journée |
 | XX — Le Jugement | Ressuscite un mort, une fois dans la partie |
-| XXI — Le Monde | Connaît la composition exacte des rôles en jeu |
 
 ### Comment un rôle est retenu
 
