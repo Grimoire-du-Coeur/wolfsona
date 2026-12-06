@@ -18,8 +18,9 @@ Contexte : budget nul, charge faible (quelques dizaines de joueurs simultanés p
 - **Un VPS** reste possible (section B) si le mainteneur préfère un processus permanent ; le
   coeur du salon est le même dans les deux cas ([ARCHITECTURE.md](ARCHITECTURE.md)).
 
-Le client statique (`packages/client`) s'hébergera à part : **hors périmètre de ce document**.
-Il faudra seulement renseigner son adresse dans `CORS_ORIGINS`.
+Le client web (`packages/client`) est un site statique : il s'héberge à part, sur **Cloudflare
+Pages** (section « Le client web sur Cloudflare Pages » plus bas). Son adresse doit figurer dans
+`CORS_ORIGINS` côté serveur.
 
 ---
 
@@ -163,6 +164,50 @@ Cloudflare (règle de limitation de débit) avant une exposition publique.
 | Facturation des alarmes (hors `setAlarm`, une ligne écrite) | non trouvée |
 | Emplacement des onglets d'usage et de journaux du tableau de bord | non vérifié |
 
+### Le client web sur Cloudflare Pages
+
+Le client est un site statique produit par Vite (Preact) : pas de serveur à faire tourner. Les
+réglages de Cloudflare Pages ci-dessous sont ceux que le dépôt impose ; les noms exacts des
+champs du tableau de bord et la commande `wrangler pages deploy` sont **à vérifier** : ils ne
+sont pas couverts par la recherche documentaire du 2026-12-06.
+
+| Réglage | Valeur |
+|---|---|
+| Dépôt, dossier racine | La **racine du dépôt** (pas `packages/client`) : le client lit les sources de `packages/shared` et de `packages/server/src/protocol` par alias |
+| Commande de build | `npm ci && npm run build --workspace @wolfsona/client` (`npm run build` à la racine construit aussi le serveur, inutile ici) |
+| Dossier de sortie | `packages/client/dist` |
+| Version de Node | 22.12 ou plus récent (variable d'environnement `NODE_VERSION`, voir [`.nvmrc`](../.nvmrc)) |
+| `VITE_SERVER_URL` | Adresse **publique** du serveur, schéma compris, sans barre finale, par exemple `https://wolfsona-server.<compte>.workers.dev` |
+
+Points d'attention :
+
+- **`VITE_SERVER_URL` est figée au build.** Vite l'inscrit dans le JavaScript produit : la
+  changer demande de **reconstruire** le client, pas seulement de redémarrer quoi que ce soit.
+  La WebSocket en est dérivée (`https` donne `wss`). Sans la variable, le build vise
+  `http://localhost:3000`, ce qui ne marchera jamais en production. Ce n'est pas un secret :
+  n'y mettre que l'adresse publique.
+- **`CORS_ORIGINS` côté serveur** (Worker ou Node) doit contenir l'**origine exacte** du client,
+  schéma et hôte compris (`https://wolfsona.pages.dev`, ou le domaine personnalisé), sans barre
+  finale et sans `*`. Sinon la WebSocket reçoit un `403`. Chaque adresse qui sert le client
+  (domaine par défaut, domaine personnalisé, et chaque URL d'aperçu de branche si on veut jouer
+  dessus) est une origine distincte à lister. Un changement de `CORS_ORIGINS` demande un
+  redéploiement du serveur.
+- **Illustrations sous licence.** `assets/arcanes/` est ignoré par git : un build lancé par
+  Cloudflare Pages depuis le dépôt **n'a donc aucune illustration** et le jeu tourne avec son
+  repli typographique, ce qui est le comportement attendu. Pour les servir, le mainteneur
+  construit **sur sa machine**, avec les `.webp` déposés dans `assets/arcanes/` : le plugin
+  `vite-plugin-arcanes.ts` les copie alors dans `packages/client/dist/arcanes/` **au build
+  seulement**, puis il pousse ce dossier (`npx wrangler pages deploy packages/client/dist`).
+  Elles ne sont jamais commitées (voir [ASSETS.md](ASSETS.md)).
+- **Repli SPA.** Le client n'a qu'une page : `/`, avec `?code=XXXXX` pour un lien d'invitation.
+  Aucune route ne passe par le chemin, donc aucune règle de réécriture n'est nécessaire.
+  Cloudflare Pages sert `index.html` pour une adresse inconnue tant qu'il n'y a pas de
+  `404.html` (à vérifier) ; si l'on ajoute un jour des routes par chemin, ajouter un fichier
+  `_redirects` avec `/* /index.html 200` dans le dossier de sortie.
+- **Essai à blanc local** : `npm run build --workspace @wolfsona/client` puis
+  `npm run preview --workspace @wolfsona/client` (port 4173, à ajouter à `CORS_ORIGINS` pour le
+  tester contre un serveur local).
+
 ---
 
 ## B. Node : en local et sur un VPS
@@ -252,7 +297,7 @@ Identiques sur Node et sur Cloudflare :
 
 ## Assets
 
-Déposer les cartes dans `assets/arcanes/` là où le client statique est servi (à définir avec
-son hébergement), après le déploiement. Elles ne
-sont jamais dans le dépôt — voir [ASSETS.md](ASSETS.md). Sans elles, le jeu tourne avec son
-repli typographique.
+Déposer les cartes dans `assets/arcanes/` sur la machine qui construit le client, **avant** le
+build : elles sont copiées dans `packages/client/dist/arcanes/` (voir « Le client web sur
+Cloudflare Pages »). Elles ne sont jamais dans le dépôt — voir [ASSETS.md](ASSETS.md). Sans
+elles, le jeu tourne avec son repli typographique.
