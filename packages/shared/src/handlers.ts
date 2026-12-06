@@ -4,6 +4,7 @@ import {
   addEvent,
   alivePlayers,
   allegianceOf,
+  apparentCampOf,
   findPlayer,
   updatePlayer,
   type Attack,
@@ -119,6 +120,50 @@ function onlyOptions(choice: NightChoice, allowed: readonly string[]): boolean {
 }
 
 /**
+ * Effet partagé : `actorId` apprend le camp apparent de `target` (événement `inspection` privé).
+ * Sans effet si la cible n'existe pas.
+ */
+export function inspect(state: GameState, actorId: PlayerId, target: PlayerId): GameState {
+  const player = findPlayer(state, target);
+  if (player === undefined) return state;
+  return addEvent(
+    state,
+    { kind: 'inspection', target: player.id, camp: apparentCampOf(state, player) },
+    [actorId],
+  );
+}
+
+/** Effet partagé : met `target` à l'abri des attaques de la nuit (levé à l'aube). */
+export function shelter(ctx: NightContext, target: PlayerId): NightContext {
+  return { ...ctx, protections: [...ctx.protections, target] };
+}
+
+/**
+ * Effet partagé : le vote du jour ne peut pas éliminer le joueur que le porteur a rendu
+ * insoupçonnable (`lit` / `litRound` dans le roleState du porteur) cette nuit.
+ */
+export const immunityIntercept: NonNullable<RoleHandler['intercept']> = (
+  state,
+  holder,
+  target,
+  hit,
+) => {
+  if (
+    hit.cause !== 'vote' ||
+    holder.roleState['lit'] !== target.id ||
+    holder.roleState['litRound'] !== state.round
+  ) {
+    return null;
+  }
+  return addEvent(state, { kind: 'sentenceLifted', player: target.id });
+};
+
+/** Un loup de la meute : camp du rôle (pas l'allégeance) et connaît ses alliés. */
+export function isPackWolf(p: Player): boolean {
+  return campOf(p.role) === 'wolves' && ROLES[p.role].knowsAllies;
+}
+
+/**
  * II — La Papesse : découvre le camp d'un joueur. Elle lit `appearsAs` (le Pendu paraît du
  * village, le Diable des loups), sinon l'allégeance (une conversion se voit).
  */
@@ -134,17 +179,7 @@ const priestess: RoleHandler = {
       let state = ctx.state;
       for (const [actorId, choice] of submissions) {
         const target = choice.targets[0];
-        const player = target === undefined ? undefined : findPlayer(state, target);
-        if (player === undefined) continue;
-        state = addEvent(
-          state,
-          {
-            kind: 'inspection',
-            target: player.id,
-            camp: ROLES[player.role].appearsAs ?? allegianceOf(player),
-          },
-          [actorId],
-        );
+        if (target !== undefined) state = inspect(state, actorId, target);
       }
       return { ...ctx, state };
     },
@@ -198,8 +233,8 @@ const hermit: RoleHandler = {
     },
     resolve(ctx, submissions, rng) {
       let state = ctx.state;
-      // Camp du rôle : il aperçoit la meute, pas un loup converti ni le Diable.
-      const wolves = alivePlayers(state).filter((p) => campOf(p.role) === 'wolves');
+      // La meute : il aperçoit les loups, pas un loup converti ni le Diable.
+      const wolves = alivePlayers(state).filter(isPackWolf);
       for (const [actorId, choice] of submissions) {
         if (!choice.options.includes('peek')) continue;
         const wolf = pick(rng, wolves);
@@ -271,16 +306,19 @@ const empress: RoleHandler = {
       return actor.roleState['lastProtected'] === target ? 'INVALID_TARGET' : null;
     },
     resolve(ctx, submissions) {
-      let { state, protections } = ctx;
-      for (const actor of alivePlayers(state).filter((p) => p.role === 'EMPRESS')) {
+      let next = ctx;
+      for (const actor of alivePlayers(ctx.state).filter((p) => p.role === 'EMPRESS')) {
         const target = submissions.get(actor.id)?.targets[0] ?? null;
-        if (target !== null) protections = [...protections, target];
-        state = updatePlayer(state, actor.id, (p) => ({
-          ...p,
-          roleState: { ...p.roleState, lastProtected: target },
-        }));
+        if (target !== null) next = shelter(next, target);
+        next = {
+          ...next,
+          state: updatePlayer(next.state, actor.id, (p) => ({
+            ...p,
+            roleState: { ...p.roleState, lastProtected: target },
+          })),
+        };
       }
-      return { ...ctx, state, protections };
+      return next;
     },
   },
 };
@@ -313,7 +351,7 @@ const strength: RoleHandler = {
     }));
     // Les loups à prévenir sont ceux de la meute : le camp du rôle, pas l'allégeance.
     const wolves = alivePlayers(next)
-      .filter((p) => campOf(p.role) === 'wolves')
+      .filter(isPackWolf)
       .map((p) => p.id);
     return addEvent(next, { kind: 'attackSurvived', player: target.id }, [target.id, ...wolves]);
   },
@@ -443,15 +481,131 @@ const sun: RoleHandler = {
       return { ...ctx, state };
     },
   },
-  intercept(state, holder, target, hit) {
-    if (
-      hit.cause !== 'vote' ||
-      holder.roleState['lit'] !== target.id ||
-      holder.roleState['litRound'] !== state.round
-    ) {
-      return null;
-    }
-    return addEvent(state, { kind: 'sentenceLifted', player: target.id });
+  intercept: immunityIntercept,
+};
+
+/**
+ * I — Le Bateleur : chaque nuit, pose sur un joueur (lui-même compris) un masque d'un tour : il
+ * paraît du camp opposé à qui le sonde (`Player.disguise`, lu par `apparentCampOf`). Jamais le
+ * même joueur deux nuits de suite ; ne désigner personne remet l'interdiction à zéro. Aucun
+ * événement, et l'illusion n'est jamais écrite dans le roleState de la cible.
+ */
+const magician: RoleHandler = {
+  initialState: { lastVeiled: null },
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target === undefined) return null;
+      if (!isValidTarget(state, actor, target, true)) return 'INVALID_TARGET';
+      return actor.roleState['lastVeiled'] === target ? 'INVALID_TARGET' : null;
+    },
+    resolve(ctx, submissions) {
+      let state = ctx.state;
+      for (const actor of alivePlayers(ctx.state).filter((p) => p.role === 'MAGICIAN')) {
+        const targetId = submissions.get(actor.id)?.targets[0] ?? null;
+        const target = targetId === null ? undefined : findPlayer(state, targetId);
+        if (target !== undefined) {
+          const camp = apparentCampOf(state, target) === 'wolves' ? 'village' : 'wolves';
+          state = updatePlayer(state, target.id, (p) => ({
+            ...p,
+            disguise: { camp, round: state.round },
+          }));
+        }
+        state = updatePlayer(state, actor.id, (p) => ({
+          ...p,
+          roleState: { ...p.roleState, lastVeiled: target?.id ?? null },
+        }));
+      }
+      return { ...ctx, state };
+    },
+  },
+};
+
+/** Les pouvoirs que la roue de la Fortune peut tirer. */
+export const FORTUNE_POWERS: readonly RoleId[] = ['PRIESTESS', 'EMPRESS', 'SUN'];
+
+/**
+ * X — La Roue de Fortune : chaque nuit, désigne un autre joueur ; le hasard (`rng`) tire l'un
+ * des pouvoirs de `FORTUNE_POWERS`, qu'elle apprend (événement privé `fortune`) : sonder la
+ * cible, la protéger des attaques de la nuit, ou la rendre insoupçonnable au vote du lendemain
+ * (même mécanisme que Le Soleil : `lit` / `litRound`). Sans cible, aucun tirage.
+ */
+const fortune: RoleHandler = {
+  initialState: { lit: null, litRound: null },
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target === undefined) return null;
+      return isValidTarget(state, actor, target) ? null : 'INVALID_TARGET';
+    },
+    resolve(ctx, submissions, rng) {
+      let next = ctx;
+      for (const actor of alivePlayers(ctx.state).filter((p) => p.role === 'FORTUNE')) {
+        const target = submissions.get(actor.id)?.targets[0];
+        const power = target === undefined ? undefined : pick(rng, FORTUNE_POWERS);
+        let lit: PlayerId | null = null;
+        if (target !== undefined && power !== undefined) {
+          next = { ...next, state: addEvent(next.state, { kind: 'fortune', power }, [actor.id]) };
+          if (power === 'PRIESTESS') {
+            next = { ...next, state: inspect(next.state, actor.id, target) };
+          } else if (power === 'EMPRESS') {
+            next = shelter(next, target);
+          } else if (power === 'SUN') {
+            lit = target;
+          }
+        }
+        const round = next.state.round;
+        next = {
+          ...next,
+          state: updatePlayer(next.state, actor.id, (p) => ({
+            ...p,
+            roleState: { ...p.roleState, lit, litRound: lit === null ? null : round },
+          })),
+        };
+      }
+      return next;
+    },
+  },
+  intercept: immunityIntercept,
+};
+
+/**
+ * XX — Le Jugement : une fois dans la partie, la nuit, ramène un mort à la vie. Le ressuscité
+ * garde rôle, état, allégeance et liens : seul `alive` change. Résolu en dernier (priorité 90) :
+ * la résurrection tient même si Le Jugement meurt à l'aube. Le pouvoir n'est consommé que si on
+ * l'exerce.
+ */
+const judgement: RoleHandler = {
+  initialState: { revivalUsed: false },
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target === undefined) return null;
+      if (actor.roleState['revivalUsed'] === true) return 'ABILITY_SPENT';
+      const dead = findPlayer(state, target);
+      return dead !== undefined && !dead.alive && dead.id !== actor.id ? null : 'INVALID_TARGET';
+    },
+    resolve(ctx, submissions) {
+      let state = ctx.state;
+      for (const [actorId, choice] of submissions) {
+        const target = choice.targets[0];
+        const dead = target === undefined ? undefined : findPlayer(state, target);
+        if (dead === undefined || dead.alive) continue;
+        state = updatePlayer(state, dead.id, (p) => ({ ...p, alive: true }));
+        state = updatePlayer(state, actorId, (p) => ({
+          ...p,
+          roleState: { ...p.roleState, revivalUsed: true },
+        }));
+        state = addEvent(state, { kind: 'revived', player: dead.id });
+      }
+      return { ...ctx, state };
+    },
   },
 };
 
@@ -601,6 +755,9 @@ const devil: RoleHandler = {
 /** Le gestionnaire de chaque rôle. Le Mat n'a aucun pouvoir. */
 export const HANDLERS: Readonly<Record<RoleId, RoleHandler>> = {
   FOOL: {},
+  MAGICIAN: magician,
+  FORTUNE: fortune,
+  JUDGEMENT: judgement,
   PRIESTESS: priestess,
   EMPRESS: empress,
   HIEROPHANT: hierophant,

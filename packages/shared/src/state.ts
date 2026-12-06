@@ -1,4 +1,4 @@
-import { campOf, type RoleId } from './registry.js';
+import { ROLES, campOf, type RoleId } from './registry.js';
 import type { Camp } from './roles.js';
 
 export type PlayerId = string;
@@ -17,6 +17,12 @@ export interface Player {
    * Lire avec `allegianceOf`, jamais directement.
    */
   readonly camp?: Camp;
+  /**
+   * Masque posé par un pouvoir d'illusion : camp montré aux enquêtes, valable pour le seul tour
+   * `round`. Aucun nettoyage nécessaire (un masque périmé est ignoré). Absent par défaut ;
+   * jamais projeté dans la vue d'un joueur. Lire avec `apparentCampOf`.
+   */
+  readonly disguise?: { readonly camp: Camp; readonly round: number };
 }
 
 /**
@@ -25,6 +31,16 @@ export interface Player {
  */
 export function allegianceOf(player: Player): Camp {
   return player.camp ?? campOf(player.role);
+}
+
+/**
+ * Le camp qu'un joueur montre aux pouvoirs d'enquête : son masque du tour en cours s'il en a un,
+ * sinon `appearsAs` de son rôle (le Pendu paraît du village, le Diable des loups), sinon son
+ * allégeance (une conversion se voit). Lecture tolérante d'un instantané sans `disguise`.
+ */
+export function apparentCampOf(state: GameState, player: Player): Camp {
+  if (player.disguise?.round === state.round) return player.disguise.camp;
+  return ROLES[player.role].appearsAs ?? allegianceOf(player);
 }
 
 /** Un lien entre deux joueurs : si l'un meurt, l'autre le suit. */
@@ -114,6 +130,8 @@ export type GameEvent =
     }
   | { readonly kind: 'noElimination' }
   | { readonly kind: 'inspection'; readonly target: PlayerId; readonly camp: Camp }
+  | { readonly kind: 'revived'; readonly player: PlayerId }
+  | { readonly kind: 'fortune'; readonly power: RoleId }
   | { readonly kind: 'linked'; readonly players: readonly [PlayerId, PlayerId] }
   | { readonly kind: 'bonded'; readonly partner: PlayerId; readonly partnerRole: RoleId }
   | { readonly kind: 'attackSurvived'; readonly player: PlayerId }
