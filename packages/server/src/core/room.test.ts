@@ -1,7 +1,7 @@
 import { campOf, ROLES, viewFor, type GameState, type PlayerId } from '@wolfsona/shared';
 import { describe, expect, it } from 'vitest';
 import type { ClientMessage, ServerMessage } from '../protocol/index.js';
-import { DEFAULT_ROOM_CONFIG } from './config.js';
+import { DEFAULT_ROOM_CONFIG, type RoomConfig } from './config.js';
 import {
   createRoom,
   handle,
@@ -19,13 +19,17 @@ const T0 = 1_000_000;
 
 /** Petit banc d'essai : applique des événements et mémorise les effets reçus. */
 class Bench {
-  state: RoomState = createRoom('AB2CD', T0, config);
+  state: RoomState;
   effects: Effect[] = [];
   now = T0;
   readonly rng = seededRng(11);
 
+  constructor(readonly roomConfig: RoomConfig = config) {
+    this.state = createRoom('AB2CD', T0, roomConfig);
+  }
+
   run(event: RoomEvent): Effect[] {
-    const result = handle(this.state, event, { rng: this.rng, config });
+    const result = handle(this.state, event, { rng: this.rng, config: this.roomConfig });
     this.state = result.state;
     this.effects = [...result.effects];
     return this.effects;
@@ -82,6 +86,12 @@ describe('salon d’attente', () => {
     expect(lobby).toHaveLength(1);
     expect(lobby[0]).toMatchObject({ code: 'AB2CD', hostId: 'a', status: 'lobby' });
     expect(bench.sent('b', 'chatHistory')).toHaveLength(1);
+  });
+
+  it('annonce les bornes de la config du salon dans le message lobby', () => {
+    const bench = new Bench({ ...DEFAULT_ROOM_CONFIG, minPlayers: 7, maxPlayers: 9 });
+    bench.join('a', 'Alice');
+    expect(bench.sent('a', 'lobby')[0]).toMatchObject({ minPlayers: 7, maxPlayers: 9 });
   });
 
   it('nettoie les pseudos et refuse invalides et doublons sans tenir compte de la casse', () => {

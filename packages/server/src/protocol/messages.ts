@@ -64,8 +64,8 @@ export type ServerMessage =
       readonly status: RoomStatus;
       readonly hostId: PlayerId;
       readonly players: readonly LobbyPlayer[];
-      readonly minPlayers: 6;
-      readonly maxPlayers: 12;
+      readonly minPlayers: number;
+      readonly maxPlayers: number;
     }
   | {
       readonly type: 'state';

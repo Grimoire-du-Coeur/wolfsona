@@ -26,6 +26,13 @@ Versions : [SemVer](https://semver.org/lang/fr/).
   cascade, pouvoirs de mort, conditions de victoire, et vue filtrée par joueur (`viewFor`).
   Voir `docs/ENGINE.md`.
 
+### Corrigé
+
+- Le salon annonce dans `lobby` les effectifs (`minPlayers` / `maxPlayers`) de sa config au lieu
+  des bornes du moteur (#13).
+- `build:worker` et `dev:worker` construisent `@wolfsona/shared` avant `wrangler` (#13).
+- `docs/ARCHITECTURE.md` précise ce qu'un mort lit du chat des loups (#13).
+
 ### Modifié
 
 - Hébergement : cible proposée Cloudflare Workers + Durable Objects (plan gratuit), à valider par le

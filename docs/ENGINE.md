@@ -99,7 +99,7 @@ dans le commentaire en tête de `room.ts`).
 | Durées par défaut | Étape de nuit 45 s, jour 240 s, pouvoir de mort 30 s. Réglables par `NIGHT_STEP_SECONDS`, `DAY_SECONDS`, `DEATH_ACTION_SECONDS` (1 s à 24 h) |
 | Code de salon | 5 caractères parmi `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (sans I, L, O, 0, 1). Saisie insensible à la casse et aux espaces autour |
 | Pseudo | Normalisé (NFC), espaces réduits, caractères de contrôle retirés, 1 à 20 points de code, unique sans tenir compte de la casse. Ordre des refus à l'arrivée : partie déjà commencée, salon plein, pseudo invalide, pseudo pris |
-| Effectif | 6 à 12 joueurs (bornes du moteur) |
+| Effectif | 6 à 12 joueurs (bornes du moteur). Le message `lobby` annonce les bornes de la config du salon (`minPlayers` / `maxPlayers`), celles que le serveur applique à l'arrivée et au lancement ; elles valent par défaut les bornes du moteur et ne sont réglables par aucune variable d'environnement |
 | Hôte | Le premier arrivé. Au salon d'attente ou en fin de partie, s'il est absent ou déconnecté, le plus ancien membre connecté le devient, et l'ancien ne le redevient pas à son retour. Pendant la partie, l'hôte ne change pas (il n'a aucun pouvoir) |
 | Pouvoirs de l'hôte | Lancer la partie (`start`), exclure un joueur au salon d'attente (`kick`), relancer une partie (`playAgain`). Rien d'autre |
 | Lancement | Seuls les joueurs **connectés** sont distribués ; les déconnectés du salon d'attente sont retirés. Pas assez ou trop de joueurs : refus |
