@@ -26,6 +26,7 @@ export {
   type Action,
   type Assignment,
 } from './engine.js';
+export { allegianceOf } from './state.js';
 export { viewFor, type PlayerSummary, type PlayerView } from './view.js';
 export type {
   Attack,

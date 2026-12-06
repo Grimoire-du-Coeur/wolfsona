@@ -415,6 +415,8 @@ function nightAction(
     case 'PRIESTESS':
       return night(first === undefined ? [] : [first]);
     case 'EMPRESS':
+    case 'HIEROPHANT':
+    case 'DEVIL':
       return night(first === undefined ? [] : [first]);
     case 'HERMIT':
       return night([], rng() < 0.7 ? ['peek'] : []);
@@ -446,6 +448,7 @@ function nightAction(
     case 'WORLD':
     case 'JUSTICE':
     case 'STAR':
+    case 'HANGED_MAN':
       return null;
   }
 }

@@ -1,8 +1,9 @@
-import { ROLE_IDS, campOf, type RoleId } from './registry.js';
+import { ROLE_IDS, ROLES, campOf, type RoleId } from './registry.js';
 import { pick, type Rng } from './rng.js';
 import {
   addEvent,
   alivePlayers,
+  allegianceOf,
   findPlayer,
   updatePlayer,
   type Attack,
@@ -13,6 +14,7 @@ import {
   type NightChoice,
   type Player,
   type PlayerId,
+  type Winner,
 } from './state.js';
 
 /** L'état de la nuit en cours, tel qu'un gestionnaire le voit et le transforme. */
@@ -93,6 +95,12 @@ export interface RoleHandler {
    * le mort lui-même). Le gestionnaire pose ses événements privés.
    */
   readonly onWitness?: (state: GameState, witness: Player, death: DeathReport) => GameState;
+  /**
+   * Victoire propre (réutilisable par tout rôle) : consulté par `checkVictory` pour CHAQUE
+   * joueur de la partie, mort ou vif, dans l'ordre de `state.players`, avant toute autre
+   * condition de victoire. Le premier résultat non nul l'emporte ; `null` = pas de victoire.
+   */
+  readonly victory?: (state: GameState, holder: Player) => Winner | null;
 }
 
 /** Une cible valide : un joueur vivant, et pas l'acteur lui-même sauf mention contraire. */
@@ -110,7 +118,10 @@ function onlyOptions(choice: NightChoice, allowed: readonly string[]): boolean {
   return choice.options.every((o) => allowed.includes(o));
 }
 
-/** II — La Papesse : découvre le camp d'un joueur. */
+/**
+ * II — La Papesse : découvre le camp d'un joueur. Elle lit `appearsAs` (le Pendu paraît du
+ * village, le Diable des loups), sinon l'allégeance (une conversion se voit).
+ */
 const priestess: RoleHandler = {
   night: {
     validate({ state }, actor, choice) {
@@ -127,7 +138,11 @@ const priestess: RoleHandler = {
         if (player === undefined) continue;
         state = addEvent(
           state,
-          { kind: 'inspection', target: player.id, camp: campOf(player.role) },
+          {
+            kind: 'inspection',
+            target: player.id,
+            camp: ROLES[player.role].appearsAs ?? allegianceOf(player),
+          },
           [actorId],
         );
       }
@@ -183,6 +198,7 @@ const hermit: RoleHandler = {
     },
     resolve(ctx, submissions, rng) {
       let state = ctx.state;
+      // Camp du rôle : il aperçoit la meute, pas un loup converti ni le Diable.
       const wolves = alivePlayers(state).filter((p) => campOf(p.role) === 'wolves');
       for (const [actorId, choice] of submissions) {
         if (!choice.options.includes('peek')) continue;
@@ -295,6 +311,7 @@ const strength: RoleHandler = {
       ...p,
       roleState: { ...p.roleState, resisted: true },
     }));
+    // Les loups à prévenir sont ceux de la meute : le camp du rôle, pas l'allégeance.
     const wolves = alivePlayers(next)
       .filter((p) => campOf(p.role) === 'wolves')
       .map((p) => p.id);
@@ -460,7 +477,10 @@ const justice: RoleHandler = {
   onWitness(state, witness, death) {
     if (death.cause !== 'vote' || death.votes === null) return state;
     const votes = death.votes;
-    const just = campOf(death.role) !== 'village';
+    // Ce qui juge un camp lit l'allégeance : un loup converti exécuté est une sentence injuste.
+    const dead = findPlayer(state, death.player);
+    const just =
+      dead === undefined ? campOf(death.role) !== 'village' : allegianceOf(dead) !== 'village';
     const wolfVote = Object.entries(votes).some(
       ([voter, target]) => target === death.player && findCampOf(state, voter) === 'wolves',
     );
@@ -468,9 +488,10 @@ const justice: RoleHandler = {
   },
 };
 
+/** Allégeance d'un votant (le vote du Diable, solo, n'est pas un vote de loup). */
 function findCampOf(state: GameState, id: PlayerId) {
   const player = findPlayer(state, id);
-  return player === undefined ? null : campOf(player.role);
+  return player === undefined ? null : allegianceOf(player);
 }
 
 /**
@@ -496,19 +517,103 @@ const star: RoleHandler = {
   },
 };
 
+/**
+ * V — Le Pape : une fois dans la partie, convertit un joueur. Un joueur qui n'est pas solo
+ * prend l'allégeance du Pape ; seul le converti l'apprend (jamais qui l'a converti). Viser un
+ * solitaire consomme le pouvoir sans effet. S'abstenir ne le consomme pas. La cible n'est
+ * jamais stockée dans `roleState` : `viewFor` l'enverrait au client.
+ */
+const hierophant: RoleHandler = {
+  initialState: { conversionUsed: false },
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target === undefined) return null;
+      if (actor.roleState['conversionUsed'] === true) return 'ABILITY_SPENT';
+      return isValidTarget(state, actor, target) ? null : 'INVALID_TARGET';
+    },
+    resolve(ctx, submissions) {
+      let state = ctx.state;
+      for (const [actorId, choice] of submissions) {
+        const targetId = choice.targets[0];
+        const pope = findPlayer(state, actorId);
+        const target = targetId === undefined ? undefined : findPlayer(state, targetId);
+        if (pope === undefined || target === undefined) continue;
+        const camp = allegianceOf(pope);
+        state = updatePlayer(state, actorId, (p) => ({
+          ...p,
+          roleState: { ...p.roleState, conversionUsed: true },
+        }));
+        if (campOf(target.role) === 'solo') continue;
+        state = updatePlayer(state, target.id, (p) => ({ ...p, camp }));
+        state = addEvent(state, { kind: 'converted', camp }, [target.id]);
+      }
+      return { ...ctx, state };
+    },
+  },
+};
+
+/**
+ * XII — Le Pendu : aucune action. Il gagne seul si le village le condamne par son vote
+ * (chagrin, nuit, poison et tir ne comptent pas ; une sentence levée n'est pas une mort).
+ */
+const hangedMan: RoleHandler = {
+  victory(state, holder) {
+    const condemned = state.log.some(
+      ({ event }) => event.kind === 'death' && event.player === holder.id && event.cause === 'vote',
+    );
+    return condemned ? 'hangedMan' : null;
+  },
+};
+
+/**
+ * XV — Le Diable : chaque nuit, tue seul un joueur (ou personne). Son attaque a pour source un
+ * rôle solo : La Mort ne l'annule pas et La Force ne lui résiste pas (camp de la source), mais
+ * L'Impératrice la bloque et Le Chariot l'encaisse. Il ne gagne que s'il est le dernier vivant.
+ */
+const devil: RoleHandler = {
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target === undefined) return null;
+      return isValidTarget(state, actor, target) ? null : 'INVALID_TARGET';
+    },
+    resolve(ctx, submissions) {
+      const targets = [...submissions.values()].flatMap((c) => c.targets.slice(0, 1));
+      const attacks: Attack[] = [
+        ...ctx.attacks,
+        ...targets.map((target): Attack => ({ target, source: 'DEVIL' })),
+      ];
+      return { ...ctx, attacks };
+    },
+  },
+  victory(state, holder) {
+    const alive = alivePlayers(state);
+    const sole = holder.alive && alive.length === 1;
+    return sole && allegianceOf(holder) === 'solo' ? 'devil' : null;
+  },
+};
+
 /** Le gestionnaire de chaque rôle. Le Mat n'a aucun pouvoir. */
 export const HANDLERS: Readonly<Record<RoleId, RoleHandler>> = {
   FOOL: {},
   PRIESTESS: priestess,
   EMPRESS: empress,
+  HIEROPHANT: hierophant,
   EMPEROR: emperor,
   LOVERS: lovers,
   CHARIOT: chariot,
   JUSTICE: justice,
   HERMIT: hermit,
   STRENGTH: strength,
+  HANGED_MAN: hangedMan,
   DEATH: death,
   TEMPERANCE: temperance,
+  DEVIL: devil,
   TOWER: tower,
   STAR: star,
   MOON: moon,
