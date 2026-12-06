@@ -1,0 +1,151 @@
+import type { RoleId } from './registry.js';
+import type { Camp } from './roles.js';
+
+export type PlayerId = string;
+
+export interface Player {
+  readonly id: PlayerId;
+  readonly role: RoleId;
+  readonly alive: boolean;
+  /**
+   * État propre au rôle (ex. les potions de La Mort). Seul le gestionnaire du rôle le lit :
+   * le moteur ne connaît aucun champ particulier.
+   */
+  readonly roleState: Readonly<Record<string, unknown>>;
+}
+
+/** Un lien entre deux joueurs : si l'un meurt, l'autre le suit. */
+export interface Bond {
+  readonly kind: 'love';
+  readonly players: readonly [PlayerId, PlayerId];
+}
+
+/** Une mort décidée pendant la nuit, appliquée seulement à l'aube. */
+export interface Attack {
+  readonly target: PlayerId;
+  readonly source: RoleId;
+}
+
+/** Ce qu'un joueur choisit pour son action de nuit. Chaque gestionnaire l'interprète. */
+export interface NightChoice {
+  readonly targets: readonly PlayerId[];
+  readonly options: readonly string[];
+}
+
+export type Winner = 'village' | 'wolves' | 'lovers' | 'none';
+
+export type DeathCause = 'night' | 'vote' | 'grief' | 'ability';
+
+export interface NightPhase {
+  readonly kind: 'night';
+  /** Les rôles qui agissent cette nuit, dans l'ordre de résolution. */
+  readonly order: readonly RoleId[];
+  readonly step: number;
+  /** Choix déjà soumis pour l'étape en cours. */
+  readonly submissions: Readonly<Record<PlayerId, NightChoice>>;
+  readonly attacks: readonly Attack[];
+}
+
+export interface DayPhase {
+  readonly kind: 'day';
+  /** `null` = vote blanc. */
+  readonly votes: Readonly<Record<PlayerId, PlayerId | null>>;
+}
+
+/** Des morts ont un pouvoir qui se déclenche (La Tour) : ils agissent un par un. */
+export interface DeathTriggersPhase {
+  readonly kind: 'deathTriggers';
+  readonly queue: readonly PlayerId[];
+  readonly next: 'day' | 'night';
+}
+
+export interface EndedPhase {
+  readonly kind: 'ended';
+  readonly winner: Winner;
+}
+
+export type Phase = NightPhase | DayPhase | DeathTriggersPhase | EndedPhase;
+
+/**
+ * Ce qui s'est passé, sous forme de codes : le client les traduit. Aucune chaîne affichée ici.
+ */
+export type GameEvent =
+  | { readonly kind: 'phaseStarted'; readonly phase: 'night' | 'day'; readonly round: number }
+  | {
+      readonly kind: 'death';
+      readonly player: PlayerId;
+      readonly role: RoleId;
+      readonly cause: DeathCause;
+    }
+  | { readonly kind: 'noElimination' }
+  | { readonly kind: 'inspection'; readonly target: PlayerId; readonly camp: Camp }
+  | { readonly kind: 'linked'; readonly players: readonly [PlayerId, PlayerId] }
+  | { readonly kind: 'bonded'; readonly partner: PlayerId; readonly partnerRole: RoleId }
+  | { readonly kind: 'glimpse'; readonly player: PlayerId }
+  | { readonly kind: 'wolvesChoice'; readonly target: PlayerId | null }
+  | { readonly kind: 'gameOver'; readonly winner: Winner };
+
+export interface LoggedEvent {
+  readonly event: GameEvent;
+  /** `'all'` = public. Sinon, les seuls joueurs autorisés à le voir. */
+  readonly visibleTo: 'all' | readonly PlayerId[];
+}
+
+export interface GameState {
+  readonly players: readonly Player[];
+  readonly bonds: readonly Bond[];
+  /** Numéro de la nuit en cours, ou du jour qui la suit. */
+  readonly round: number;
+  readonly phase: Phase;
+  readonly log: readonly LoggedEvent[];
+}
+
+export type ErrorCode =
+  | 'BAD_PLAYER_COUNT'
+  | 'DUPLICATE_PLAYER'
+  | 'INVALID_COMPOSITION'
+  | 'UNKNOWN_PLAYER'
+  | 'PLAYER_DEAD'
+  | 'WRONG_PHASE'
+  | 'NOT_YOUR_TURN'
+  | 'INVALID_TARGET'
+  | 'INVALID_CHOICE'
+  | 'ABILITY_SPENT';
+
+export type Result =
+  | { readonly ok: true; readonly state: GameState }
+  | { readonly ok: false; readonly code: ErrorCode };
+
+export const ok = (state: GameState): Result => ({ ok: true, state });
+export const fail = (code: ErrorCode): Result => ({ ok: false, code });
+
+/** Accès indexé qui échoue bruyamment plutôt que de propager un `undefined`. */
+export function at<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`indice ${String(index)} hors limites`);
+  return item;
+}
+
+export function findPlayer(state: GameState, id: PlayerId): Player | undefined {
+  return state.players.find((p) => p.id === id);
+}
+
+export function alivePlayers(state: GameState): readonly Player[] {
+  return state.players.filter((p) => p.alive);
+}
+
+export function updatePlayer(
+  state: GameState,
+  id: PlayerId,
+  update: (player: Player) => Player,
+): GameState {
+  return { ...state, players: state.players.map((p) => (p.id === id ? update(p) : p)) };
+}
+
+export function addEvent(
+  state: GameState,
+  event: GameEvent,
+  visibleTo: LoggedEvent['visibleTo'] = 'all',
+): GameState {
+  return { ...state, log: [...state.log, { event, visibleTo }] };
+}

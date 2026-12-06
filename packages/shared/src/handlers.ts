@@ -1,0 +1,253 @@
+import { campOf, type RoleId } from './registry.js';
+import { pick, type Rng } from './rng.js';
+import {
+  addEvent,
+  alivePlayers,
+  findPlayer,
+  updatePlayer,
+  type Attack,
+  type ErrorCode,
+  type GameState,
+  type NightChoice,
+  type Player,
+  type PlayerId,
+} from './state.js';
+
+/** L'état de la nuit en cours, tel qu'un gestionnaire le voit et le transforme. */
+export interface NightContext {
+  readonly state: GameState;
+  readonly attacks: readonly Attack[];
+}
+
+export interface NightHandler {
+  /** Vérifie un choix au moment où le joueur le soumet. */
+  validate(ctx: NightContext, actor: Player, choice: NightChoice): ErrorCode | null;
+  /** Applique les choix (déjà validés) de tous les acteurs de l'étape. */
+  resolve(
+    ctx: NightContext,
+    submissions: ReadonlyMap<PlayerId, NightChoice>,
+    rng: Rng,
+  ): NightContext;
+  /** Pendant son étape, l'acteur voit les attaques déjà décidées cette nuit. */
+  readonly seesAttacks?: boolean;
+}
+
+/** Un pouvoir qui se déclenche à la mort de son porteur. */
+export interface DeathHandler {
+  validate(state: GameState, actor: Player, targets: readonly PlayerId[]): ErrorCode | null;
+  /** Renvoie le nouvel état et les joueurs à tuer ; le moteur gère la cascade. */
+  resolve(
+    state: GameState,
+    actor: Player,
+    targets: readonly PlayerId[],
+  ): { readonly state: GameState; readonly kills: readonly PlayerId[] };
+}
+
+export interface RoleHandler {
+  readonly initialState?: Readonly<Record<string, unknown>>;
+  readonly night?: NightHandler;
+  readonly onDeath?: DeathHandler;
+}
+
+/** Une cible valide : un joueur vivant, et pas l'acteur lui-même sauf mention contraire. */
+function isValidTarget(
+  state: GameState,
+  actor: Player,
+  target: PlayerId,
+  allowSelf = false,
+): boolean {
+  const player = findPlayer(state, target);
+  return player !== undefined && player.alive && (allowSelf || player.id !== actor.id);
+}
+
+function onlyOptions(choice: NightChoice, allowed: readonly string[]): boolean {
+  return choice.options.every((o) => allowed.includes(o));
+}
+
+/** II — La Papesse : découvre le camp d'un joueur. */
+const priestess: RoleHandler = {
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      const [target] = choice.targets;
+      if (choice.targets.length !== 1 || target === undefined) return 'INVALID_TARGET';
+      return isValidTarget(state, actor, target) ? null : 'INVALID_TARGET';
+    },
+    resolve(ctx, submissions) {
+      let state = ctx.state;
+      for (const [actorId, choice] of submissions) {
+        const target = choice.targets[0];
+        const player = target === undefined ? undefined : findPlayer(state, target);
+        if (player === undefined) continue;
+        state = addEvent(
+          state,
+          { kind: 'inspection', target: player.id, camp: campOf(player.role) },
+          [actorId],
+        );
+      }
+      return { ...ctx, state };
+    },
+  },
+};
+
+/**
+ * XVIII — La Lune : les loups votent pour une victime.
+ * Égalité : tirage au sort parmi les plus votés. Aucun vote : pas de victime.
+ */
+const moon: RoleHandler = {
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target === undefined) return null;
+      if (!isValidTarget(state, actor, target)) return 'INVALID_TARGET';
+      return findPlayer(state, target)?.role === actor.role ? 'INVALID_TARGET' : null;
+    },
+    resolve(ctx, submissions, rng) {
+      const tally = new Map<PlayerId, number>();
+      for (const choice of submissions.values()) {
+        const target = choice.targets[0];
+        if (target !== undefined) tally.set(target, (tally.get(target) ?? 0) + 1);
+      }
+      const max = Math.max(0, ...tally.values());
+      const leaders = [...tally].filter(([, n]) => n === max && n > 0).map(([id]) => id);
+      const victim = pick(rng, leaders) ?? null;
+      const wolves = alivePlayers(ctx.state)
+        .filter((p) => p.role === 'MOON')
+        .map((p) => p.id);
+      const state = addEvent(ctx.state, { kind: 'wolvesChoice', target: victim }, wolves);
+      const attacks: Attack[] =
+        victim === null ? [...ctx.attacks] : [...ctx.attacks, { target: victim, source: 'MOON' }];
+      return { state, attacks };
+    },
+  },
+};
+
+/**
+ * IX — L'Ermite : peut entrouvrir les yeux (`options: ['peek']`) et apercevoir un loup tiré
+ * au sort.
+ * TODO : le risque d'être repéré par les loups (docs/ARCANES.md) n'est pas encore modélisé.
+ */
+const hermit: RoleHandler = {
+  night: {
+    validate(_ctx, _actor, choice) {
+      if (choice.targets.length > 0) return 'INVALID_TARGET';
+      return onlyOptions(choice, ['peek']) ? null : 'INVALID_CHOICE';
+    },
+    resolve(ctx, submissions, rng) {
+      let state = ctx.state;
+      const wolves = alivePlayers(state).filter((p) => campOf(p.role) === 'wolves');
+      for (const [actorId, choice] of submissions) {
+        if (!choice.options.includes('peek')) continue;
+        const wolf = pick(rng, wolves);
+        if (wolf !== undefined) {
+          state = addEvent(state, { kind: 'glimpse', player: wolf.id }, [actorId]);
+        }
+      }
+      return { ...ctx, state };
+    },
+  },
+};
+
+/**
+ * XIII — La Mort : `options: ['save']` annule l'attaque des loups ; `targets: [id]` empoisonne.
+ * Les deux potions peuvent servir la même nuit. La Mort peut se sauver elle-même.
+ */
+const death: RoleHandler = {
+  initialState: { healUsed: false, poisonUsed: false },
+  night: {
+    seesAttacks: true,
+    validate({ state, attacks }, actor, choice) {
+      if (!onlyOptions(choice, ['save'])) return 'INVALID_CHOICE';
+      if (choice.options.includes('save')) {
+        if (actor.roleState['healUsed'] === true) return 'ABILITY_SPENT';
+        if (!attacks.some((a) => campOf(a.source) === 'wolves')) return 'INVALID_CHOICE';
+      }
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target !== undefined) {
+        if (actor.roleState['poisonUsed'] === true) return 'ABILITY_SPENT';
+        if (!isValidTarget(state, actor, target)) return 'INVALID_TARGET';
+      }
+      return null;
+    },
+    resolve(ctx, submissions) {
+      let { state, attacks } = ctx;
+      for (const [actorId, choice] of submissions) {
+        const save = choice.options.includes('save');
+        const target = choice.targets[0];
+        if (save) attacks = attacks.filter((a) => campOf(a.source) !== 'wolves');
+        if (target !== undefined) attacks = [...attacks, { target, source: 'DEATH' }];
+        state = updatePlayer(state, actorId, (p) => ({
+          ...p,
+          roleState: {
+            ...p.roleState,
+            healUsed: p.roleState['healUsed'] === true || save,
+            poisonUsed: p.roleState['poisonUsed'] === true || target !== undefined,
+          },
+        }));
+      }
+      return { state, attacks };
+    },
+  },
+};
+
+/**
+ * VI — Les Amoureux : lie deux joueurs vivants, distincts. Cupidon peut se lier lui-même.
+ * Chaque amoureux découvre l'identité et le rôle de l'autre.
+ */
+const lovers: RoleHandler = {
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      const [a, b] = choice.targets;
+      if (choice.targets.length !== 2 || a === undefined || b === undefined || a === b) {
+        return 'INVALID_TARGET';
+      }
+      return isValidTarget(state, actor, a, true) && isValidTarget(state, actor, b, true)
+        ? null
+        : 'INVALID_TARGET';
+    },
+    resolve(ctx, submissions) {
+      let state = ctx.state;
+      for (const [actorId, choice] of submissions) {
+        const [a, b] = choice.targets;
+        const pa = a === undefined ? undefined : findPlayer(state, a);
+        const pb = b === undefined ? undefined : findPlayer(state, b);
+        if (pa === undefined || pb === undefined) continue;
+        state = { ...state, bonds: [...state.bonds, { kind: 'love', players: [pa.id, pb.id] }] };
+        state = addEvent(state, { kind: 'linked', players: [pa.id, pb.id] }, [actorId]);
+        state = addEvent(state, { kind: 'bonded', partner: pb.id, partnerRole: pb.role }, [pa.id]);
+        state = addEvent(state, { kind: 'bonded', partner: pa.id, partnerRole: pa.role }, [pb.id]);
+      }
+      return { ...ctx, state };
+    },
+  },
+};
+
+/** XVI — La Tour : en mourant, abat un joueur (ou personne : `targets: []`). */
+const tower: RoleHandler = {
+  onDeath: {
+    validate(state, actor, targets) {
+      if (targets.length > 1) return 'INVALID_TARGET';
+      const [target] = targets;
+      if (target === undefined) return null;
+      return isValidTarget(state, actor, target) ? null : 'INVALID_TARGET';
+    },
+    resolve(state, _actor, targets) {
+      return { state, kills: targets };
+    },
+  },
+};
+
+/** Le gestionnaire de chaque rôle. Le Mat n'a aucun pouvoir. */
+export const HANDLERS: Readonly<Record<RoleId, RoleHandler>> = {
+  FOOL: {},
+  PRIESTESS: priestess,
+  LOVERS: lovers,
+  HERMIT: hermit,
+  DEATH: death,
+  TOWER: tower,
+  MOON: moon,
+};

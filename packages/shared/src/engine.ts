@@ -1,0 +1,337 @@
+import { compositionFor } from './compositions.js';
+import { HANDLERS, type NightContext } from './handlers.js';
+import { ROLES, ROLE_IDS, campOf, type RoleId } from './registry.js';
+import { shuffle, type Rng } from './rng.js';
+import {
+  addEvent,
+  alivePlayers,
+  at,
+  fail,
+  findPlayer,
+  ok,
+  type DayPhase,
+  type DeathCause,
+  type DeathTriggersPhase,
+  type GameState,
+  type NightPhase,
+  type PlayerId,
+  type Result,
+  type Winner,
+} from './state.js';
+
+/**
+ * Ce que le serveur transmet au moteur.
+ *
+ * `timeout` est envoyé par le serveur quand le minuteur de la phase expire : le moteur n'a
+ * pas d'horloge. Une étape de nuit se résout avec les choix reçus, un vote manquant compte
+ * blanc, une Tour qui n'a pas tiré ne tire pas.
+ */
+export type Action =
+  | {
+      readonly type: 'night';
+      readonly playerId: PlayerId;
+      readonly targets: readonly PlayerId[];
+      readonly options?: readonly string[];
+    }
+  | { readonly type: 'vote'; readonly playerId: PlayerId; readonly target: PlayerId | null }
+  | {
+      readonly type: 'deathAction';
+      readonly playerId: PlayerId;
+      readonly targets: readonly PlayerId[];
+    }
+  | { readonly type: 'timeout' };
+
+export interface Assignment {
+  readonly id: PlayerId;
+  readonly role: RoleId;
+}
+
+/** Crée une partie avec la composition prédéfinie pour cet effectif, rôles tirés au sort. */
+export function createGame(playerIds: readonly PlayerId[], rng: Rng): Result {
+  if (new Set(playerIds).size !== playerIds.length) return fail('DUPLICATE_PLAYER');
+  const roles = compositionFor(playerIds.length);
+  if (roles === null) return fail('BAD_PLAYER_COUNT');
+  const dealt = shuffle(rng, roles);
+  return createGameWithRoles(playerIds.map((id, i) => ({ id, role: at(dealt, i) })));
+}
+
+/** Crée une partie avec des rôles imposés (tests, parties personnalisées futures). */
+export function createGameWithRoles(assignments: readonly Assignment[]): Result {
+  if (new Set(assignments.map((a) => a.id)).size !== assignments.length) {
+    return fail('DUPLICATE_PLAYER');
+  }
+  for (const role of ROLE_IDS) {
+    const max = ROLES[role].maxCount;
+    if (max !== null && assignments.filter((a) => a.role === role).length > max) {
+      return fail('INVALID_COMPOSITION');
+    }
+  }
+  return ok(
+    startNight({
+      players: assignments.map(({ id, role }) => ({
+        id,
+        role,
+        alive: true,
+        roleState: HANDLERS[role].initialState ?? {},
+      })),
+      bonds: [],
+      round: 0,
+      log: [],
+    }),
+  );
+}
+
+/** Applique une action. Ne modifie jamais l'état reçu. */
+export function apply(state: GameState, action: Action, rng: Rng): Result {
+  switch (action.type) {
+    case 'night':
+      return submitNight(state, action, rng);
+    case 'vote':
+      return submitVote(state, action);
+    case 'deathAction':
+      return submitDeathAction(state, action);
+    case 'timeout':
+      return timeout(state, rng);
+  }
+}
+
+// ── Nuit ──────────────────────────────────────────────────────────────────────
+
+/** Les rôles vivants qui agissent cette nuit, triés par priorité. */
+function nightOrder(state: Omit<GameState, 'phase'>): RoleId[] {
+  const present = new Set(state.players.filter((p) => p.alive).map((p) => p.role));
+  return ROLE_IDS.filter((role) => {
+    const def = ROLES[role];
+    return (
+      present.has(role) &&
+      def.nightPriority !== undefined &&
+      HANDLERS[role].night !== undefined &&
+      (def.firstNightOnly !== true || state.round === 1)
+    );
+  }).sort((a, b) => (ROLES[a].nightPriority ?? 0) - (ROLES[b].nightPriority ?? 0));
+}
+
+function startNight(previous: Omit<GameState, 'phase'>): GameState {
+  const base = { ...previous, round: previous.round + 1 };
+  const night: NightPhase = {
+    kind: 'night',
+    order: nightOrder(base),
+    step: 0,
+    submissions: {},
+    attacks: [],
+  };
+  const state = addEvent(
+    { ...base, phase: night },
+    { kind: 'phaseStarted', phase: 'night', round: base.round },
+  );
+  // Nuit sans aucun acteur : impossible avec les compositions prévues (il y a toujours un loup),
+  // mais le moteur ne doit pas rester bloqué.
+  return night.order.length === 0 ? dawn({ state, attacks: [] }) : state;
+}
+
+function submitNight(state: GameState, action: Extract<Action, { type: 'night' }>, rng: Rng) {
+  const phase = state.phase;
+  if (phase.kind !== 'night') return fail('WRONG_PHASE');
+  const actor = findPlayer(state, action.playerId);
+  if (actor === undefined) return fail('UNKNOWN_PLAYER');
+  if (!actor.alive) return fail('PLAYER_DEAD');
+  const role = at(phase.order, phase.step);
+  const handler = HANDLERS[role].night;
+  if (actor.role !== role || handler === undefined) return fail('NOT_YOUR_TURN');
+
+  const choice = { targets: action.targets, options: action.options ?? [] };
+  const error = handler.validate({ state, attacks: phase.attacks }, actor, choice);
+  if (error !== null) return fail(error);
+
+  // Un acteur peut changer d'avis tant que l'étape n'est pas résolue.
+  const submissions = { ...phase.submissions, [actor.id]: choice };
+  const next: NightPhase = { ...phase, submissions };
+  const everyoneActed = alivePlayers(state)
+    .filter((p) => p.role === role)
+    .every((p) => Object.hasOwn(submissions, p.id));
+  return ok(everyoneActed ? resolveStep(state, next, rng) : { ...state, phase: next });
+}
+
+function resolveStep(state: GameState, phase: NightPhase, rng: Rng): GameState {
+  const handler = HANDLERS[at(phase.order, phase.step)].night;
+  let ctx: NightContext = { state, attacks: phase.attacks };
+  if (handler !== undefined) {
+    ctx = handler.resolve(ctx, new Map(Object.entries(phase.submissions)), rng);
+  }
+  const step = phase.step + 1;
+  if (step < phase.order.length) {
+    return {
+      ...ctx.state,
+      phase: { ...phase, step, submissions: {}, attacks: ctx.attacks },
+    };
+  }
+  return dawn(ctx);
+}
+
+/** Les morts de la nuit ne tombent qu'à l'aube, toutes ensemble. */
+function dawn(ctx: NightContext): GameState {
+  const targets = [...new Set(ctx.attacks.map((a) => a.target))];
+  const { state, triggers } = kill(ctx.state, targets, 'night');
+  return afterDeaths(state, triggers, 'day');
+}
+
+// ── Jour ──────────────────────────────────────────────────────────────────────
+
+function startDay(state: GameState): GameState {
+  const day: DayPhase = { kind: 'day', votes: {} };
+  return addEvent(
+    { ...state, phase: day },
+    { kind: 'phaseStarted', phase: 'day', round: state.round },
+  );
+}
+
+function submitVote(state: GameState, action: Extract<Action, { type: 'vote' }>): Result {
+  const phase = state.phase;
+  if (phase.kind !== 'day') return fail('WRONG_PHASE');
+  const voter = findPlayer(state, action.playerId);
+  if (voter === undefined) return fail('UNKNOWN_PLAYER');
+  if (!voter.alive) return fail('PLAYER_DEAD');
+  if (action.target !== null) {
+    const target = findPlayer(state, action.target);
+    if (target === undefined || !target.alive || target.id === voter.id) {
+      return fail('INVALID_TARGET');
+    }
+  }
+  const votes = { ...phase.votes, [voter.id]: action.target };
+  const everyoneVoted = alivePlayers(state).every((p) => Object.hasOwn(votes, p.id));
+  return ok(everyoneVoted ? resolveDay(state, votes) : { ...state, phase: { ...phase, votes } });
+}
+
+/** Le plus voté est éliminé. Égalité ou aucun vote : personne. */
+function resolveDay(state: GameState, votes: DayPhase['votes']): GameState {
+  const tally = new Map<PlayerId, number>();
+  for (const target of Object.values(votes)) {
+    if (target !== null) tally.set(target, (tally.get(target) ?? 0) + 1);
+  }
+  const max = Math.max(0, ...tally.values());
+  const leaders = [...tally].filter(([, n]) => n === max).map(([id]) => id);
+  const [eliminated] = leaders;
+  if (leaders.length !== 1 || eliminated === undefined) {
+    return finish(addEvent(state, { kind: 'noElimination' }), 'night');
+  }
+  const result = kill(state, [eliminated], 'vote');
+  return afterDeaths(result.state, result.triggers, 'night');
+}
+
+// ── Morts ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Tue des joueurs et propage : un amoureux entraîne l'autre, et ainsi de suite.
+ * Renvoie les morts dont le pouvoir se déclenche, dans l'ordre de leur mort.
+ */
+function kill(
+  state: GameState,
+  ids: readonly PlayerId[],
+  cause: DeathCause,
+): { state: GameState; triggers: PlayerId[] } {
+  const queue = ids.map((id) => ({ id, cause }));
+  const triggers: PlayerId[] = [];
+  let next = state;
+  for (let i = 0; i < queue.length; i++) {
+    const item = at(queue, i);
+    const player = findPlayer(next, item.id);
+    if (player === undefined || !player.alive) continue;
+    next = {
+      ...next,
+      players: next.players.map((p) => (p.id === player.id ? { ...p, alive: false } : p)),
+    };
+    next = addEvent(next, {
+      kind: 'death',
+      player: player.id,
+      role: player.role,
+      cause: item.cause,
+    });
+    for (const bond of next.bonds) {
+      if (!bond.players.includes(player.id)) continue;
+      for (const partner of bond.players) {
+        if (partner !== player.id) queue.push({ id: partner, cause: 'grief' });
+      }
+    }
+    if (HANDLERS[player.role].onDeath !== undefined) triggers.push(player.id);
+  }
+  return { state: next, triggers };
+}
+
+function afterDeaths(
+  state: GameState,
+  triggers: readonly PlayerId[],
+  next: DeathTriggersPhase['next'],
+): GameState {
+  if (triggers.length === 0) return finish(state, next);
+  return { ...state, phase: { kind: 'deathTriggers', queue: triggers, next } };
+}
+
+function submitDeathAction(
+  state: GameState,
+  action: Extract<Action, { type: 'deathAction' }>,
+): Result {
+  const phase = state.phase;
+  if (phase.kind !== 'deathTriggers') return fail('WRONG_PHASE');
+  const actor = findPlayer(state, action.playerId);
+  if (actor === undefined) return fail('UNKNOWN_PLAYER');
+  const handler = HANDLERS[actor.role].onDeath;
+  if (phase.queue[0] !== actor.id || handler === undefined) return fail('NOT_YOUR_TURN');
+  const error = handler.validate(state, actor, action.targets);
+  if (error !== null) return fail(error);
+  const resolved = handler.resolve(state, actor, action.targets);
+  const { state: after, triggers } = kill(resolved.state, resolved.kills, 'ability');
+  return ok(continueTriggers(after, phase, triggers));
+}
+
+function continueTriggers(
+  state: GameState,
+  phase: DeathTriggersPhase,
+  newTriggers: readonly PlayerId[],
+): GameState {
+  const queue = [...phase.queue.slice(1), ...newTriggers];
+  if (queue.length === 0) return finish(state, phase.next);
+  return { ...state, phase: { ...phase, queue } };
+}
+
+// ── Fin de phase ──────────────────────────────────────────────────────────────
+
+function timeout(state: GameState, rng: Rng): Result {
+  const phase = state.phase;
+  switch (phase.kind) {
+    case 'night':
+      return ok(resolveStep(state, phase, rng));
+    case 'day':
+      return ok(resolveDay(state, phase.votes));
+    case 'deathTriggers':
+      return ok(continueTriggers(state, phase, []));
+    case 'ended':
+      return fail('WRONG_PHASE');
+  }
+}
+
+/** Vérifie la victoire — seulement une fois toutes les morts en cascade résolues. */
+function finish(state: GameState, next: 'day' | 'night'): GameState {
+  const winner = checkVictory(state);
+  if (winner !== null) {
+    return addEvent({ ...state, phase: { kind: 'ended', winner } }, { kind: 'gameOver', winner });
+  }
+  return next === 'day' ? startDay(state) : startNight(state);
+}
+
+export function checkVictory(state: GameState): Winner | null {
+  const alive = alivePlayers(state);
+  if (alive.length === 0) return 'none';
+  // Un couple qui traverse les camps gagne seul, s'il est le dernier debout.
+  // (Les liens d'amour sont aujourd'hui les seuls liens : le premier est le couple.)
+  const [couple] = state.bonds;
+  if (couple !== undefined && alive.length === 2) {
+    const [a, b] = couple.players.map((id) => findPlayer(state, id));
+    if (a?.alive === true && b?.alive === true && campOf(a.role) !== campOf(b.role)) {
+      return 'lovers';
+    }
+  }
+  const wolves = alive.filter((p) => campOf(p.role) === 'wolves').length;
+  if (wolves === 0) return 'village';
+  if (wolves === alive.length) return 'wolves';
+  return null;
+}
