@@ -20,6 +20,11 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
     'role.death': 'Deux potions, une fois chacune : annuler la mort de la nuit, ou tuer un joueur.',
     'role.tower': 'En mourant, tu abats immédiatement un joueur de ton choix.',
     'role.moon': 'Chaque nuit, les loups se concertent et dévorent une victime.',
+    'role.world':
+      'Dès le début, tu connais la liste exacte des rôles en jeu, mais pas qui les tient.',
+    'role.justice':
+      "Quand le village exécute un joueur, tu apprends si la sentence était juste et si un loup l'a votée.",
+    'role.star': "En mourant, tu révèles à tous le rôle d'un joueur vivant de ton choix.",
   },
   en: {
     'role.fool': 'No power: your only weapon is your voice during the debate.',
@@ -35,5 +40,10 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
     'role.death': "Two potions, once each: undo the night's death, or kill a player.",
     'role.tower': 'When you die, you immediately take down a player of your choice.',
     'role.moon': 'Each night, the wolves confer and devour a victim.',
+    'role.world':
+      'From the start, you know the exact list of roles in play, but not who holds them.',
+    'role.justice':
+      'When the village executes a player, you learn whether the sentence was just and whether a wolf voted for it.',
+    'role.star': 'When you die, you reveal to everyone the role of a living player of your choice.',
   },
 };

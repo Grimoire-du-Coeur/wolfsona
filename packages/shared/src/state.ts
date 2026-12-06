@@ -41,6 +41,17 @@ export interface NightChoice {
   readonly options: readonly string[];
 }
 
+/**
+ * Une mort réelle, telle que la voient les témoins (`onWitness`). `votes` : les bulletins du
+ * village si la mort est une condamnation directe (`cause === 'vote'`), `null` sinon.
+ */
+export interface DeathReport {
+  readonly player: PlayerId;
+  readonly role: RoleId;
+  readonly cause: DeathCause;
+  readonly votes: Readonly<Record<PlayerId, PlayerId | null>> | null;
+}
+
 export type Winner = 'village' | 'wolves' | 'lovers' | 'none';
 
 export type DeathCause = 'night' | 'vote' | 'grief' | 'ability';
@@ -95,6 +106,14 @@ export type GameEvent =
   | { readonly kind: 'attackSurvived'; readonly player: PlayerId }
   | { readonly kind: 'glimpse'; readonly player: PlayerId }
   | { readonly kind: 'wolvesChoice'; readonly target: PlayerId | null }
+  | { readonly kind: 'composition'; readonly roles: readonly RoleId[] }
+  | {
+      readonly kind: 'verdict';
+      readonly player: PlayerId;
+      readonly just: boolean;
+      readonly wolfVote: boolean;
+    }
+  | { readonly kind: 'roleRevealed'; readonly player: PlayerId; readonly role: RoleId }
   | { readonly kind: 'gameOver'; readonly winner: Winner };
 
 export interface LoggedEvent {

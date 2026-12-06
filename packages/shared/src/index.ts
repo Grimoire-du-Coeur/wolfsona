@@ -30,6 +30,7 @@ export type {
   Attack,
   Bond,
   DeathCause,
+  DeathReport,
   ErrorCode,
   GameEvent,
   GameState,

@@ -10,19 +10,23 @@ export type RoleId =
   | 'EMPRESS'
   | 'LOVERS'
   | 'CHARIOT'
+  | 'JUSTICE'
   | 'HERMIT'
   | 'STRENGTH'
   | 'DEATH'
   | 'TOWER'
-  | 'MOON';
+  | 'STAR'
+  | 'MOON'
+  | 'WORLD';
 
 /**
  * Le registre des rôles jouables. Source de vérité : docs/ARCANES.md.
  *
  * Ajouter un arcane = une entrée ici + son gestionnaire dans handlers.ts. Le moteur ne bouge pas :
- * protections de nuit (`NightContext.protections`) et résistances innées (`onAttacked`, via
- * `strike`) sont des mécanismes génériques du moteur, que n'importe quel gestionnaire peut
- * utiliser sans que le moteur nomme un rôle.
+ * protections de nuit (`NightContext.protections`), résistances innées (`onAttacked`, via
+ * `strike`), savoir initial (`onSetup`, à la création de la partie) et témoin des morts
+ * (`onWitness`, appelé par `kill` pour chaque vivant) sont des mécanismes génériques du moteur,
+ * que n'importe quel gestionnaire peut utiliser sans que le moteur nomme un rôle.
  */
 export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
   FOOL: {
@@ -69,6 +73,14 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     i18nKey: 'role.chariot',
   },
+  JUSTICE: {
+    id: 'JUSTICE',
+    arcana: 'JUSTICE',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.justice',
+  },
   HERMIT: {
     id: 'HERMIT',
     arcana: 'HERMIT',
@@ -103,6 +115,14 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     i18nKey: 'role.tower',
   },
+  STAR: {
+    id: 'STAR',
+    arcana: 'STAR',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.star',
+  },
   MOON: {
     id: 'MOON',
     arcana: 'MOON',
@@ -111,6 +131,14 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     nightPriority: 30,
     knowsAllies: true,
     i18nKey: 'role.moon',
+  },
+  WORLD: {
+    id: 'WORLD',
+    arcana: 'WORLD',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.world',
   },
 };
 

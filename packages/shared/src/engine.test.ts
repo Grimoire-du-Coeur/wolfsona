@@ -622,7 +622,8 @@ describe('viewFor — ce que le serveur a le droit d’envoyer', () => {
         if (p.role === null || other === undefined || !other.alive || p.id === me.id) continue;
         const ally = me.role === 'MOON' && other.role === 'MOON';
         const partner = s.bonds.some((b) => b.players.includes(me.id) && b.players.includes(p.id));
-        expect(ally || partner, `${me.id} voit le rôle de ${p.id}`).toBe(true);
+        const revealed = view?.events.some((e) => e.kind === 'roleRevealed' && e.player === p.id);
+        expect(ally || partner || revealed, `${me.id} voit le rôle de ${p.id}`).toBe(true);
       }
     }
   });
@@ -1134,6 +1135,372 @@ describe('pureté avec L’Impératrice, Le Chariot et La Force', () => {
     }
     expect(s.phase.kind).toBe('night');
     play(timeout);
+    for (const { before, state } of history) expect(state).toEqual(before);
+  });
+});
+
+// ── Le Monde, La Justice, L'Étoile ────────────────────────────────────────────
+
+/** Une table dédiée : les trois arcanes d'information, deux loups, La Mort, La Tour, deux Mats. */
+const INFO: Record<PlayerId, RoleId> = {
+  wolf1: 'MOON',
+  wolf2: 'MOON',
+  world: 'WORLD',
+  justice: 'JUSTICE',
+  star: 'STAR',
+  witch: 'DEATH',
+  hunter: 'TOWER',
+  cupid: 'LOVERS',
+  empress: 'EMPRESS',
+  fool: 'FOOL',
+  fool2: 'FOOL',
+};
+
+const ofKind = (s: GameState, kind: string) => s.log.filter((e) => e.event.kind === kind);
+const verdicts = (s: GameState) => ofKind(s, 'verdict');
+const revealedLog = (s: GameState) => ofKind(s, 'roleRevealed');
+const queueOf = (s: GameState) => (s.phase.kind === 'deathTriggers' ? s.phase.queue : null);
+const nightKill = (s: GameState, target: PlayerId) => endNight(wolvesEat(s, target));
+const link = (s: GameState, a: PlayerId, b: PlayerId) => act(s, night('cupid', [a, b]));
+/** Le premier jour, sans mort : tous les rôles sont encore là. */
+const firstDay = () => endNight(start(INFO));
+
+/** Tous les vivants votent contre `target`, sauf les loups qui votent blanc si `wolves` est faux. */
+function ballots(state: GameState, target: PlayerId, wolves: boolean): GameState {
+  let s = state;
+  for (const p of s.players.filter((pl) => pl.alive)) {
+    const blank = p.id === target || (!wolves && p.role === 'MOON');
+    s = act(s, vote(p.id, blank ? null : target));
+  }
+  return s;
+}
+
+describe('Le Monde', () => {
+  const SORTED: RoleId[] = [
+    'FOOL',
+    'FOOL',
+    'EMPRESS',
+    'LOVERS',
+    'JUSTICE',
+    'DEATH',
+    'TOWER',
+    'STAR',
+    'MOON',
+    'MOON',
+    'WORLD',
+  ];
+
+  it('reçoit en privé la liste triée des rôles, avant la première nuit', () => {
+    const s = start(INFO);
+    const entries = ofKind(s, 'composition');
+    expect(entries).toEqual([
+      { event: { kind: 'composition', roles: SORTED }, visibleTo: ['world'] },
+    ]);
+    expect(s.log.findIndex((e) => e.event.kind === 'composition')).toBeLessThan(
+      s.log.findIndex((e) => e.event.kind === 'phaseStarted'),
+    );
+  });
+
+  it('donne le même événement quelle que soit la distribution des rôles', () => {
+    const swapped: Record<PlayerId, RoleId> = {
+      ...INFO,
+      world: 'FOOL',
+      fool: 'WORLD',
+      wolf1: 'STAR',
+      star: 'MOON',
+    };
+    const composition = (s: GameState) => ofKind(s, 'composition').map((e) => e.event);
+    expect(composition(start(swapped))).toEqual(composition(start(INFO)));
+    expect(ofKind(start(swapped), 'composition')[0]?.visibleTo).toEqual(['fool']);
+  });
+
+  it('reste figée après des morts et ne révèle aucun rôle vivant de plus', () => {
+    const s = nightKill(start(INFO), 'hunter');
+    const view = viewFor(act(s, shoot('hunter', ['fool2'])), 'world');
+    expect(view?.events.filter((e) => e.kind === 'composition')).toEqual([
+      { kind: 'composition', roles: SORTED },
+    ]);
+    const known = view?.players.filter((p) => p.role !== null && p.alive).map((p) => p.id);
+    expect(known).toEqual(['world']);
+  });
+
+  it('n’a aucun tour de nuit, pas plus que La Justice ni L’Étoile', () => {
+    const { phase } = start(INFO);
+    const order = phase.kind === 'night' ? phase.order : [];
+    expect(order).toContain('MOON');
+    expect(order.filter((r) => ['WORLD', 'JUSTICE', 'STAR'].includes(r))).toEqual([]);
+  });
+
+  it('n’est pas distribué par les compositions prédéfinies, de 6 à 12 joueurs', () => {
+    for (let n = 6; n <= 12; n++) {
+      const ids = Array.from({ length: n }, (_, i) => `p${String(i)}`);
+      const result = createGame(ids, seeded(n));
+      if (!result.ok) throw new Error(result.code);
+      const roles = result.state.players.map((p) => p.role);
+      expect(roles.filter((r) => ['WORLD', 'JUSTICE', 'STAR'].includes(r))).toEqual([]);
+      expect(ofKind(result.state, 'composition')).toEqual([]);
+    }
+  });
+});
+
+describe('La Justice', () => {
+  const verdictOf = (s: GameState) => verdicts(s).map((e) => e.event);
+
+  it('un loup lynché est juste, et un loup a voté contre lui', () => {
+    const s = ballots(firstDay(), 'wolf1', true);
+    expect(verdicts(s)).toEqual([
+      {
+        event: { kind: 'verdict', player: 'wolf1', just: true, wolfVote: true },
+        visibleTo: ['justice'],
+      },
+    ]);
+  });
+
+  it('un villageois lynché est injuste ; wolfVote dépend des voix des loups', () => {
+    expect(verdictOf(ballots(firstDay(), 'fool', true))).toEqual([
+      { kind: 'verdict', player: 'fool', just: false, wolfVote: true },
+    ]);
+    expect(verdictOf(ballots(firstDay(), 'fool', false))).toEqual([
+      { kind: 'verdict', player: 'fool', just: false, wolfVote: false },
+    ]);
+  });
+
+  it('un vote résolu par le minuteur est jugé sur les bulletins présents', () => {
+    let s = firstDay();
+    for (const id of ['justice', 'hunter', 'world']) s = act(s, vote(id, 'wolf1'));
+    s = act(s, vote('wolf2', 'fool'));
+    expect(verdicts(s)).toEqual([]);
+    s = act(s, timeout);
+    expect(verdictOf(s)).toEqual([
+      { kind: 'verdict', player: 'wolf1', just: true, wolfVote: false },
+    ]);
+  });
+
+  it('n’a rien à dire sur une égalité, une mort de nuit ou un coup de La Tour', () => {
+    let tie = firstDay();
+    for (const p of tie.players) {
+      const target = p.id === 'wolf1' ? 'fool' : p.id === 'wolf2' ? 'fool2' : null;
+      tie = act(tie, vote(p.id, target));
+    }
+    expect(events(tie)).toContainEqual({ kind: 'noElimination' });
+    expect(verdicts(tie)).toEqual([]);
+    expect(verdicts(nightKill(start(INFO), 'fool'))).toEqual([]);
+
+    const shot = act(lynch(firstDay(), 'hunter'), shoot('hunter', ['fool']));
+    expect(isAlive(shot, 'fool')).toBe(false);
+    expect(verdictOf(shot)).toEqual([
+      { kind: 'verdict', player: 'hunter', just: false, wolfVote: true },
+    ]);
+  });
+
+  it('ne juge pas l’amoureux mort de chagrin après un lynchage', () => {
+    const s = lynch(endNight(link(start(INFO), 'fool', 'fool2')), 'fool');
+    expect(isAlive(s, 'fool2')).toBe(false);
+    expect(verdictOf(s)).toEqual([
+      { kind: 'verdict', player: 'fool', just: false, wolfVote: true },
+    ]);
+  });
+
+  it('est muette morte ou lynchée', () => {
+    expect(verdicts(lynch(nightKill(start(INFO), 'justice'), 'wolf1'))).toEqual([]);
+    expect(verdicts(lynch(firstDay(), 'justice'))).toEqual([]);
+  });
+
+  it('amoureuse du condamné : reçoit le verdict, puis meurt de chagrin', () => {
+    const s = lynch(endNight(link(start(INFO), 'justice', 'fool')), 'fool');
+    expect(isAlive(s, 'justice')).toBe(false);
+    expect(verdicts(s)).toHaveLength(1);
+    const at = (kind: string, cause?: string) =>
+      s.log.findIndex(
+        (e) =>
+          e.event.kind === kind &&
+          (cause === undefined || (e.event.kind === 'death' && e.event.cause === cause)),
+      );
+    expect(at('verdict')).toBeGreaterThan(at('death', 'vote'));
+    expect(at('verdict')).toBeLessThan(at('death', 'grief'));
+  });
+
+  it('personne d’autre ne voit le verdict, qui ne contient aucun rôle', () => {
+    const s = ballots(firstDay(), 'wolf1', true);
+    for (const p of s.players) {
+      const seen = viewFor(s, p.id)?.events.filter((e) => e.kind === 'verdict');
+      expect(seen?.length, p.id).toBe(p.id === 'justice' ? 1 : 0);
+    }
+    expect(Object.keys(verdictOf(s)[0] ?? {}).sort()).toEqual([
+      'just',
+      'kind',
+      'player',
+      'wolfVote',
+    ]);
+  });
+});
+
+describe('L’Étoile', () => {
+  const causes: [string, (s: GameState) => GameState][] = [
+    ['les loups', (s) => nightKill(s, 'star')],
+    ['le poison de La Mort', (s) => endNight(act(skipTo(s, 'DEATH'), night('witch', ['star'])))],
+    ['le vote', (s) => lynch(endNight(s), 'star')],
+    ['le tir de La Tour', (s) => act(lynch(endNight(s), 'hunter'), shoot('hunter', ['star']))],
+    ['le chagrin', (s) => nightKill(link(s, 'star', 'fool'), 'fool')],
+  ];
+
+  it.each(causes)('mourant de %s, révèle en public le rôle de sa cible sans tuer', (_, die) => {
+    const s = die(start(INFO));
+    expect(queueOf(s)).toEqual(['star']);
+    const dead = deaths(s).length;
+    const after = act(s, shoot('star', ['cupid']));
+    expect(revealedLog(after)).toEqual([
+      { event: { kind: 'roleRevealed', player: 'cupid', role: 'LOVERS' }, visibleTo: 'all' },
+    ]);
+    expect(deaths(after)).toHaveLength(dead);
+    expect(after.phase.kind).not.toBe('deathTriggers');
+  });
+
+  it('refuse une cible morte, inconnue, elle-même ou double', () => {
+    const s = nightKill(link(start(INFO), 'star', 'fool'), 'fool');
+    rejects(s, shoot('star', ['fool']), 'INVALID_TARGET');
+    rejects(s, shoot('star', ['star']), 'INVALID_TARGET');
+    rejects(s, shoot('star', ['ghost']), 'INVALID_TARGET');
+    rejects(s, shoot('star', ['cupid', 'fool2']), 'INVALID_TARGET');
+    expect(revealedLog(s)).toEqual([]);
+  });
+
+  it('ne révèle rien sans cible ou si son minuteur expire', () => {
+    const s = nightKill(start(INFO), 'star');
+    for (const after of [act(s, shoot('star')), act(s, timeout)]) {
+      expect(after.phase.kind).toBe('day');
+      expect(revealedLog(after)).toEqual([]);
+    }
+  });
+
+  it('sauvée par La Mort ou protégée par L’Impératrice, elle ne se déclenche pas', () => {
+    const saved = endNight(
+      act(skipTo(wolvesEat(start(INFO), 'star'), 'DEATH'), night('witch', [], ['save'])),
+    );
+    const guarded = endNight(
+      wolvesEat(act(skipTo(start(INFO), 'EMPRESS'), night('empress', ['star'])), 'star'),
+    );
+    for (const s of [saved, guarded]) {
+      expect(isAlive(s, 'star')).toBe(true);
+      expect(s.phase.kind).toBe('day');
+    }
+  });
+
+  it('suit l’ordre des morts avec La Tour : Étoile puis Tour', () => {
+    let s = wolvesEat(start(INFO), 'star');
+    s = endNight(act(skipTo(s, 'DEATH'), night('witch', ['hunter'])));
+    expect(queueOf(s)).toEqual(['star', 'hunter']);
+    rejects(s, shoot('hunter', ['fool']), 'NOT_YOUR_TURN');
+    s = act(s, shoot('star', ['fool']));
+    expect(queueOf(s)).toEqual(['hunter']);
+    s = act(s, shoot('hunter', ['fool']));
+    expect(isAlive(s, 'fool')).toBe(false);
+  });
+
+  it('suit l’ordre des morts avec La Tour : Tour puis Étoile dont la cible est abattue', () => {
+    let s = wolvesEat(start(INFO), 'hunter');
+    s = endNight(act(skipTo(s, 'DEATH'), night('witch', ['star'])));
+    expect(queueOf(s)).toEqual(['hunter', 'star']);
+    s = act(s, shoot('hunter', ['fool']));
+    rejects(s, shoot('star', ['fool']), 'INVALID_TARGET');
+    s = act(s, shoot('star', ['cupid']));
+    expect(revealedLog(s)).toHaveLength(1);
+  });
+
+  it('amoureuse : le chagrin précède la révélation', () => {
+    const s = act(nightKill(link(start(INFO), 'star', 'fool'), 'fool'), shoot('star', ['cupid']));
+    const index = (kind: string) => s.log.findIndex((e) => e.event.kind === kind);
+    const grief = s.log.findIndex((e) => e.event.kind === 'death' && e.event.cause === 'grief');
+    expect(grief).toBeGreaterThan(-1);
+    expect(grief).toBeLessThan(index('roleRevealed'));
+  });
+
+  it('agit même si la partie est déjà gagnée, la victoire n’étant vérifiée qu’après', () => {
+    const table: Record<PlayerId, RoleId> = {
+      wolf: 'MOON',
+      star: 'STAR',
+      cupid: 'LOVERS',
+      fool: 'FOOL',
+      fool2: 'FOOL',
+    };
+    let s = endNight(link(start(table), 'wolf', 'star'));
+    s = lynch(s, 'wolf');
+    expect(isAlive(s, 'star')).toBe(false);
+    expect(queueOf(s)).toEqual(['star']);
+    s = act(s, shoot('star', ['fool']));
+    expect(winner(s)).toBe('village');
+    expect(revealedLog(s)).toHaveLength(1);
+  });
+
+  it('un loup révélé n’empêche ni son lynchage ni la suite de la partie', () => {
+    let s = act(nightKill(start(INFO), 'star'), shoot('star', ['wolf1']));
+    expect(viewFor(s, 'fool')?.players.find((p) => p.id === 'wolf1')?.role).toBe('MOON');
+    s = lynch(s, 'wolf1');
+    expect(isAlive(s, 'wolf1')).toBe(false);
+    expect(s.phase.kind).toBe('night');
+  });
+});
+
+describe('viewFor — Le Monde, La Justice, L’Étoile', () => {
+  const roleOf = (s: GameState, viewer: PlayerId, id: PlayerId) =>
+    viewFor(s, viewer)?.players.find((p) => p.id === id)?.role;
+
+  it('un rôle révélé est visible de tous, et null avant', () => {
+    const before = nightKill(start(INFO), 'star');
+    for (const p of before.players.filter((pl) => pl.alive && pl.id !== 'cupid')) {
+      expect(roleOf(before, p.id, 'cupid'), p.id).toBeNull();
+    }
+    const after = act(before, shoot('star', ['cupid']));
+    for (const p of after.players.filter((pl) => pl.alive)) {
+      expect(roleOf(after, p.id, 'cupid'), p.id).toBe('LOVERS');
+    }
+    expect(roleOf(after, 'fool', 'fool2')).toBeNull();
+  });
+
+  it('composition et verdict restent invisibles des autres, et roleState est vide', () => {
+    const s = ballots(act(nightKill(start(INFO), 'star'), shoot('star', ['cupid'])), 'wolf1', true);
+    for (const p of s.players.filter((pl) => pl.alive)) {
+      const view = viewFor(s, p.id);
+      const kinds = view?.events.map((e) => e.kind);
+      expect(kinds?.includes('composition'), p.id).toBe(p.id === 'world');
+      expect(kinds?.includes('verdict'), p.id).toBe(p.id === 'justice');
+      if (['world', 'justice'].includes(p.id)) expect(view?.you.roleState).toEqual({});
+    }
+    expect(viewFor(s, 'fool')?.events).toContainEqual({
+      kind: 'roleRevealed',
+      player: 'cupid',
+      role: 'LOVERS',
+    });
+  });
+});
+
+describe('pureté avec Le Monde, La Justice et L’Étoile', () => {
+  function deepFreeze<T>(value: T): T {
+    if (typeof value === 'object' && value !== null) {
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+
+  it('apply ne mute jamais l’état reçu, de la création au verdict', () => {
+    let s = deepFreeze(start(INFO));
+    const history: { before: unknown; state: GameState }[] = [];
+    const play = (action: Action) => {
+      history.push({ before: JSON.parse(JSON.stringify(s)) as unknown, state: s });
+      s = deepFreeze(act(s, action));
+    };
+    play(night('cupid', ['justice', 'fool']));
+    play(night('empress', ['fool2']));
+    play(night('wolf1', ['star']));
+    play(night('wolf2', ['star']));
+    play(night('witch', [], []));
+    play(shoot('star', ['cupid']));
+    for (const p of s.players.filter((pl) => pl.alive)) {
+      play(vote(p.id, p.id === 'fool' ? null : 'fool'));
+    }
+    expect(isAlive(s, 'justice')).toBe(false);
+    expect(verdicts(s)).toHaveLength(1);
     for (const { before, state } of history) expect(state).toEqual(before);
   });
 });
