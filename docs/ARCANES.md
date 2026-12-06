@@ -8,12 +8,22 @@ ce qui est pris, ce qui est libre, et la règle du jeu derrière chaque carte.
 
 ---
 
-## Les 19 arcanes attribués
+## Les 22 arcanes attribués
 
 ### 0 — Le Mat · *Villageois* · Village
 
 Aucun pouvoir. Le Mat est l'arcane du commencement : tout le potentiel, rien d'acquis.
 Sa seule arme est sa parole pendant le débat — et c'est le rôle le plus difficile à bien jouer.
+
+### I — Le Bateleur · *Illusionniste* · Loups (hors meute)
+
+Chaque nuit, pose un masque sur un joueur, lui-même compris : jusqu'à l'aube, il paraît du camp
+opposé à tout pouvoir d'enquête (La Papesse, la sonde de La Roue). Jamais le même joueur deux nuits
+de suite. Il sert les loups sans être de la meute : ni vu ni voyant, absent de leur chat, les loups
+peuvent le dévorer, et il ne bloque pas la victoire du village. Lui-même paraît du camp des loups.
+Le Bateleur est le prestidigitateur : ce que tu vois n'est que ce qu'il te montre.
+*Casse sans La Papesse ni La Roue (pouvoir sans objet), et en dessous de 9 joueurs (un hostile de
+plus).*
 
 ### II — La Papesse · *Voyante* · Village
 
@@ -86,6 +96,16 @@ c'est la pesée des voix qui nourrit le débat.
 
 Peut entrouvrir les yeux pendant le tour des loups et en apercevoir un. L'Ermite observe à
 l'écart et paie ce savoir : s'il est repéré, les loups peuvent le dévorer en priorité.
+
+### X — La Roue de Fortune · *Fortune* · Village
+
+Chaque nuit, désigne un autre joueur : le sort tire l'un de trois pouvoirs, qu'elle apprend (elle ne
+sait pas s'il a servi) : sonder la cible (comme La Papesse), la protéger des attaques de la nuit
+(comme L'Impératrice) ou la rendre insoupçonnable au vote du lendemain (comme Le Soleil). Sans
+cible, rien n'est tiré. La Roue de Fortune tourne, et personne, pas même elle, ne sait où elle
+s'arrêtera.
+*Casse en dessous de 8 joueurs, et quand La Papesse, L'Impératrice et Le Soleil sont tous en jeu
+(elle les double).*
 
 ### XI — La Force · *Force* · Village
 
@@ -163,6 +183,14 @@ publiquement. Il peut immuniser un loup. Il ne protège que du vote, pas des att
 Le Soleil est la lumière qui lave du soupçon.
 *Casse en dessous de 8 joueurs et à 3-4 survivants, où un vote perdu donne la partie aux loups.*
 
+### XX — Le Jugement · *Jugement* · Village
+
+Une fois dans la partie, la nuit, ramène un mort à la vie, tel qu'il est tombé : même rôle, même
+allégeance, mêmes ressources dépensées. N'importe quel mort d'avant la nuit, loup compris ;
+s'abstenir ne consomme rien. La résurrection est annoncée à tous, sans dire par qui, et son rôle
+reste public. Le Jugement est l'appel final : ce que la nuit a pris, il peut le rendre une fois.
+*Casse en dessous de 8 joueurs, et tant que le chat des morts reste lisible par le ressuscité.*
+
 ### XXI — Le Monde · *Monde* · Village
 
 Avant la nuit 1, reçoit en privé la liste de tous les rôles de la partie, doublons et son propre rôle
@@ -201,12 +229,16 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 | 20 | III — L'Impératrice | Protège un joueur pour la nuit |
 | 30 | XVIII — La Lune | Les loups désignent une victime |
 | 40 | IX — L'Ermite | Observe le tour des loups |
+| 45 | I — Le Bateleur | Masque un joueur : il paraît du camp opposé jusqu'à l'aube |
 | 50 | II — La Papesse | Sonde un joueur |
+| 55 | X — La Roue de Fortune | Désigne un joueur : le sort tire sonde, protection ou immunité |
 | 60 | XIX — Le Soleil | Rend un joueur insoupçonnable pour le vote du lendemain |
 | 70 | XIII — La Mort | Sauve ou tue, en connaissant la victime des loups |
 | 80 | XV — Le Diable | Tue seul un joueur, après La Mort (invisible pour elle) |
+| 90 | XX — Le Jugement | Ressuscite un mort *(une fois dans la partie)*, à l'aube |
 
-> La Mort agit en dernier : son pouvoir n'a de sens qu'une fois la victime des loups connue.
+> La Mort agit après les loups : son pouvoir n'a de sens qu'une fois leur victime connue. Le
+> Jugement agit en dernier : il ramène un mort d'avant cette nuit, à l'aube.
 > La Tour n'apparaît pas ici — elle se déclenche à la mort, pas pendant la nuit.
 > L'Empereur n'y figure pas : son pouvoir est passif et public. Tempérance non plus : elle agit le
 > jour, pendant le vote.
@@ -219,15 +251,10 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 
 ---
 
-## Les 3 arcanes encore libres
+## Les arcanes libres
 
-Rien n'est figé. Les pistes ci-dessous sont des amorces, pas des décisions.
-
-| Arcane | Piste |
-|---|---|
-| I — Le Bateleur | Illusionniste : fait apparaître un joueur sous un faux camp |
-| X — La Roue de Fortune | Son pouvoir change chaque nuit, tiré au sort |
-| XX — Le Jugement | Ressuscite un mort, une fois dans la partie |
+Il n'en reste aucun : les 22 arcanes portent un rôle. Un nouveau rôle devra donc remplacer ou
+partager un arcane existant, ce qui demande de rouvrir ce document.
 
 ### Comment un rôle est retenu
 
