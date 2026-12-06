@@ -34,3 +34,12 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 - Outillage `.claude/` ignoré par Prettier et ESLint.
 - Script `dev` du serveur : construit `@wolfsona/shared` puis lance `tsx watch` (au lieu de
   `node --watch --experimental-strip-types`).
+
+### Corrigé
+
+- Durable Object (#12) : après une hibernation, le `lobby` est rediffusé quand l'hôte ou la liste a
+  changé ; l'armement du réveil est retenté trois fois puis rejoué par la plateforme via `alarm()` ;
+  une panne de lecture du stockage n'est plus prise pour un salon expiré (500 `INTERNAL`, rien
+  d'écrasé) ; une reprise dans un salon expiré ne reçoit plus de `welcome` ; l'attachement d'une
+  socket fermée par le serveur est vidé ; l'auto-réponse ping/pong n'est plus posée par le
+  constructeur d'un salon inconnu.
