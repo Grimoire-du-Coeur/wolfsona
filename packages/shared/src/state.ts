@@ -1,4 +1,4 @@
-import type { RoleId } from './registry.js';
+import { campOf, type RoleId } from './registry.js';
 import type { Camp } from './roles.js';
 
 export type PlayerId = string;
@@ -12,6 +12,19 @@ export interface Player {
    * le moteur ne connaît aucun champ particulier.
    */
   readonly roleState: Readonly<Record<string, unknown>>;
+  /**
+   * Allégeance imposée par une conversion ; absente par défaut (le camp du rôle s'applique).
+   * Lire avec `allegianceOf`, jamais directement.
+   */
+  readonly camp?: Camp;
+}
+
+/**
+ * Le camp que sert réellement un joueur : celui imposé par une conversion, sinon celui de son
+ * rôle. Lecture tolérante : un instantané enregistré avant les conversions n'a pas le champ.
+ */
+export function allegianceOf(player: Player): Camp {
+  return player.camp ?? campOf(player.role);
 }
 
 /** Un lien entre deux joueurs : si l'un meurt, l'autre le suit. */
@@ -26,13 +39,33 @@ export interface Attack {
   readonly source: RoleId;
 }
 
+/**
+ * Un coup porté à un joueur (attaque nocturne, tir de La Tour, vote du village), tel que le
+ * voit une résistance innée. `source` : le rôle de l'agresseur, `null` pour le vote du village.
+ */
+export interface Hit {
+  readonly cause: DeathCause;
+  readonly source: RoleId | null;
+}
+
 /** Ce qu'un joueur choisit pour son action de nuit. Chaque gestionnaire l'interprète. */
 export interface NightChoice {
   readonly targets: readonly PlayerId[];
   readonly options: readonly string[];
 }
 
-export type Winner = 'village' | 'wolves' | 'lovers' | 'none';
+/**
+ * Une mort réelle, telle que la voient les témoins (`onWitness`). `votes` : les bulletins du
+ * village si la mort est une condamnation directe (`cause === 'vote'`), `null` sinon.
+ */
+export interface DeathReport {
+  readonly player: PlayerId;
+  readonly role: RoleId;
+  readonly cause: DeathCause;
+  readonly votes: Readonly<Record<PlayerId, PlayerId | null>> | null;
+}
+
+export type Winner = 'village' | 'wolves' | 'lovers' | 'hangedMan' | 'devil' | 'none';
 
 export type DeathCause = 'night' | 'vote' | 'grief' | 'ability';
 
@@ -44,6 +77,8 @@ export interface NightPhase {
   /** Choix déjà soumis pour l'étape en cours. */
   readonly submissions: Readonly<Record<PlayerId, NightChoice>>;
   readonly attacks: readonly Attack[];
+  /** Les joueurs à l'abri des attaques de la nuit (posés par un gestionnaire, levés à l'aube). */
+  readonly protections: readonly PlayerId[];
 }
 
 export interface DayPhase {
@@ -81,8 +116,19 @@ export type GameEvent =
   | { readonly kind: 'inspection'; readonly target: PlayerId; readonly camp: Camp }
   | { readonly kind: 'linked'; readonly players: readonly [PlayerId, PlayerId] }
   | { readonly kind: 'bonded'; readonly partner: PlayerId; readonly partnerRole: RoleId }
+  | { readonly kind: 'attackSurvived'; readonly player: PlayerId }
   | { readonly kind: 'glimpse'; readonly player: PlayerId }
   | { readonly kind: 'wolvesChoice'; readonly target: PlayerId | null }
+  | { readonly kind: 'composition'; readonly roles: readonly RoleId[] }
+  | {
+      readonly kind: 'verdict';
+      readonly player: PlayerId;
+      readonly just: boolean;
+      readonly wolfVote: boolean;
+    }
+  | { readonly kind: 'roleRevealed'; readonly player: PlayerId; readonly role: RoleId }
+  | { readonly kind: 'converted'; readonly camp: Camp }
+  | { readonly kind: 'sentenceLifted'; readonly player: PlayerId }
   | { readonly kind: 'gameOver'; readonly winner: Winner };
 
 export interface LoggedEvent {
