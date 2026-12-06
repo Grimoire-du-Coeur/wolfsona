@@ -9,7 +9,7 @@ const SECRET = 'secret-de-test-0123456789-abcdefghij';
 const T0 = 1_800_000_000_000;
 
 const env: Env = {
-  ROOMS: {} as DurableObjectNamespace,
+  ROOMS: {} as unknown as DurableObjectNamespace,
   NODE_ENV: 'development',
   CORS_ORIGINS: 'http://localhost:5173',
   SESSION_SECRET: SECRET,
