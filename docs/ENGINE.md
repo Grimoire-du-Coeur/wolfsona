@@ -85,3 +85,36 @@ client les traduit.
 
 `engine.ts` ne doit pas changer. S'il le faut, c'est que le moteur manque d'un point
 d'extension : à discuter avant d'écrire le `if`.
+
+## Le salon et le serveur
+
+Ce qui précède est le moteur (`@wolfsona/shared`). Le salon (`packages/server/src/core/room.ts`) est
+la couche qui lui parle : arrivées, hôte, chat, minuteurs, expiration. Là encore, les documents
+se taisent sur beaucoup de points ; voici ce qui est **réellement implémenté**. À valider par le
+mainteneur : chaque choix est isolé et peut changer sans toucher au reste (le détail numéroté est
+dans le commentaire en tête de `room.ts`).
+
+| Situation | Choix actuel |
+|---|---|
+| Durées par défaut | Étape de nuit 45 s, jour 240 s, pouvoir de mort 30 s. Réglables par `NIGHT_STEP_SECONDS`, `DAY_SECONDS`, `DEATH_ACTION_SECONDS` (1 s à 24 h) |
+| Code de salon | 5 caractères parmi `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (sans I, L, O, 0, 1). Saisie insensible à la casse et aux espaces autour |
+| Pseudo | Normalisé (NFC), espaces réduits, caractères de contrôle retirés, 1 à 20 points de code, unique sans tenir compte de la casse. Ordre des refus à l'arrivée : partie déjà commencée, salon plein, pseudo invalide, pseudo pris |
+| Effectif | 6 à 12 joueurs (bornes du moteur) |
+| Hôte | Le premier arrivé. Au salon d'attente ou en fin de partie, s'il est absent ou déconnecté, le plus ancien membre connecté le devient, et l'ancien ne le redevient pas à son retour. Pendant la partie, l'hôte ne change pas (il n'a aucun pouvoir) |
+| Pouvoirs de l'hôte | Lancer la partie (`start`), exclure un joueur au salon d'attente (`kick`), relancer une partie (`playAgain`). Rien d'autre |
+| Lancement | Seuls les joueurs **connectés** sont distribués ; les déconnectés du salon d'attente sont retirés. Pas assez ou trop de joueurs : refus |
+| Arrivée après le lancement | Impossible : pas d'arrivée en cours de partie, pas de spectateurs. Un joueur déjà membre peut revenir (reprise de session) |
+| Déconnecté en partie | Reste dans la partie, vivant ou mort. S'il n'agit pas, le `timeout` résout sa phase sans son choix (vote blanc le jour) |
+| Départ volontaire (`leave`) | Au salon d'attente : le joueur est retiré. En partie ou en fin : simple déconnexion |
+| Jeton qui remplace | Une reprise de session (`resume`) ferme l'ancienne connexion du joueur (`closed SESSION_REPLACED`) ; il n'y a jamais deux connexions pour un joueur |
+| Durée du jeton | 24 h. Renouvelé à la reprise quand plus de la moitié de sa durée est écoulée. Lié à un salon : refusé dans un autre |
+| Chat `public` | Ouvert au salon d'attente, le jour, pendant les pouvoirs de mort et en fin de partie ; fermé la nuit. En partie, seuls les vivants écrivent ; en fin de partie tout le monde, morts compris. Tout le monde lit |
+| Chat `wolves` | Loups vivants seulement, pendant toute la nuit ; fermé sinon. Tout autre joueur : interdit |
+| Chat `dead` | Les morts entre eux, à tout moment de la partie, jamais transmis à un vivant. Un vivant qui y écrit : interdit. Fermé au salon d'attente |
+| Destinataires | Figés à l'envoi (tous les membres, connectés ou non) : l'historique envoyé à la reconnexion est filtré sur cette liste, jamais sur l'état courant |
+| Bornes du chat | Historique : les 200 derniers messages (canaux mêlés). Message : 500 points de code après nettoyage ; au-delà de 2000 (brut), le protocole refuse avant tout traitement |
+| Bornes du protocole | Message brut 4096 octets au plus ; 32 connexions ouvertes au plus par salon |
+| Expirations | Salon d'attente sans connexion depuis 15 min ; partie terminée depuis 30 min ; âge maximal 24 h dans tous les cas. Une partie en cours sans connexion n'expire qu'à 24 h. À l'expiration, chaque connecté reçoit `closed ROOM_EXPIRED` |
+| `playAgain` | Hôte seulement, partie terminée seulement. Mêmes membres (déconnectés compris) et même code ; la partie repart du salon d'attente. **Tout le chat est vidé** : on ne conserve ni messages de loups, ni messages de morts |
+| Minuteur | Une seule échéance par phase ; au `timeout`, une seule résolution, puis l'échéance est réarmée même si le moteur échoue (pas de boucle chaude) |
+| Échéance visible | Une étape de nuit n'est communiquée qu'au joueur dont c'est le tour ; publique le jour et pendant les pouvoirs de mort ; aucune en fin de partie |

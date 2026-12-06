@@ -34,6 +34,11 @@ ouvrant les outils de développement.
 | Hébergement | VPS | WebSockets : un process Node permanent est requis |
 | Déconnexion | Reconnexion complète | C'est un choix d'architecture, pas une option |
 
+> **Note de révision du 06/12/2026 — à valider par le mainteneur.** La ligne « Hébergement » ci-dessus
+> est la décision d'origine et n'est pas modifiée. Une autre cible est proposée : Cloudflare
+> Workers + Durable Objects (plan gratuit), Node restant utilisable en local et sur un VPS.
+> Raisons, limites et marche à suivre : [DEPLOY.md](DEPLOY.md).
+
 ### Les deux décisions qui engagent le plus
 
 **Le serveur est autoritaire, sans exception.** Le client n'apprend jamais le rôle d'un autre

@@ -42,10 +42,83 @@ déboguer un litige, ou reconstruire l'état après un incident.
 
 ### `@wolfsona/server`
 
-- Un salon = une partie = une machine à états en mémoire.
-- Reçoit une action, la valide, la passe à `shared`, diffuse les vues filtrées.
+- **Un salon = une partie = une machine à états.** Sur Cloudflare, un salon est **un Durable
+  Object**, nommé par son code de salon ; sur Node, c'est un objet en mémoire du processus.
+- Reçoit une action, la valide, la passe à `shared`, envoie à chaque joueur sa vue filtrée.
 - Tient les minuteurs de phase. **Le serveur décide quand la nuit finit**, jamais le client.
-- Expose une API HTTP minimale (création de partie, comptes) et une WebSocket pour le jeu.
+- Expose une API HTTP minimale (`/health`, création et consultation de salon) et une WebSocket
+  par salon pour le jeu. Voir [DEPLOY.md](DEPLOY.md) pour les routes.
+
+Il est découpé pour ne dépendre d'aucun hébergeur :
+
+```
+packages/server/
+  src/protocol/   messages, codes d'erreur, bornes : des types et des constantes, sans runtime
+  src/core/       `Room` (le coeur pur) et `RoomHost` (l'hôte) : indépendants de l'hébergeur
+  src/node/       adaptateur Node (http + `ws`), salons en mémoire
+  worker/         adaptateur Cloudflare (Worker + Durable Object)
+```
+
+- **Le coeur `Room`** (`src/core/room.ts`) est un réducteur pur et synchrone :
+  `handle(état, événement, dépendances) → { état, effets }`. Ni réseau, ni horloge, ni
+  stockage : l'heure arrive dans chaque événement, l'aléatoire est injecté. Son état est du JSON
+  pur. Une règle ESLint interdit à `core/` et `protocol/` d'importer Node, `ws` ou Cloudflare,
+  d'appeler `Date.now()`, `Math.random()` ou un minuteur.
+- **`RoomHost`** (`src/core/host.ts`) relie le coeur au monde par des **ports** : stockage
+  (`RoomStorage`), réveil (`Scheduler`), connexions (`Connections`), horloge, aléatoire,
+  signature des jetons. Il traite les entrées d'un salon **une par une** (file série), vérifie
+  les jetons, exécute les effets et ne sauvegarde que si l'état a changé.
+- **Deux adaptateurs** fournissent ces ports : Node (`src/node/server.ts`) et Cloudflare
+  (`worker/room-do.ts` pour le Durable Object, `worker/router.ts` pour le Worker qui reçoit les
+  requêtes et les route vers le bon salon).
+- **État persisté, minuteurs par alarme.** Sur Cloudflare, l'état d'un salon est un instantané
+  JSON dans le stockage SQLite du Durable Object, écrit à chaque changement ; le prochain
+  réveil (fin de phase ou expiration) est **l'unique alarme** du Durable Object. Aucun
+  `setTimeout` : l'objet peut hiberner entre deux messages, son constructeur recharge
+  l'instantané et reconstruit les connexions depuis les attachements des WebSockets. Sur Node, le
+  stockage est en mémoire et le réveil un `setTimeout` borné.
+
+#### Ce que le serveur envoie au client
+
+Seuls ces messages partent vers le navigateur (`ServerMessage` dans
+`packages/server/src/protocol/messages.ts`). Tous sont adressés à **un** joueur : il n'y a pas de
+diffusion aveugle. Règle 1 de [CONTRIBUTING.md](../CONTRIBUTING.md) : rien de caché.
+
+| Message | Contenu | Pourquoi il ne révèle rien |
+|---|---|---|
+| `welcome` | Son identifiant, son jeton de reprise, le code du salon | Ne concerne que le destinataire ; le jeton n'est envoyé qu'à son propriétaire |
+| `lobby` | Code, statut, hôte, liste des joueurs (identifiant, pseudo, connecté, hôte), effectifs min et max | Données publiques du salon : aucun rôle, aucun vote |
+| `state` | `view` (= `viewFor(état, joueur)`, produite par `shared`), échéance visible, heure du serveur | La vue est la seule projection autorisée. L'échéance d'une étape de nuit n'est donnée qu'au joueur dont c'est le tour (`null` aux autres) : sinon le délai trahirait qui agit |
+| `chat` | Un message : canal, auteur, pseudo, texte, heure | Envoyé aux seuls destinataires du canal (public : tous ; loups : loups vivants ; morts : morts), figés à l'envoi |
+| `chatHistory` | Les messages déjà reçus par ce joueur | Filtré sur la liste de destinataires figée à l'envoi, jamais sur l'état courant (un nouveau mort ne lit pas le chat des loups) |
+| `error` | Un code, et la `ref` du message fautif | Un code seul, sans texte ; renvoyé au seul émetteur. Les refus de chat sont contrôlés par permission avant l'état de la phase |
+| `closed` | Un code (`SESSION_REPLACED`, `KICKED`, `ROOM_EXPIRED`, `ROOM_FULL`, `ROOM_NOT_FOUND`) | Un code seul, envoyé juste avant la fermeture de la connexion |
+
+Hors `ServerMessage` : sur Cloudflare, le texte `pong` répond à `ping` sans réveiller le
+Durable Object. Les routes HTTP ne renvoient que des informations publiques (`/rooms/:code` :
+code, statut, nombre de joueurs) ; jamais de pseudos, de rôles ni d'identifiants. Le garde-fou
+est testé (`leak.test.ts`).
+
+#### Codes d'erreur à traduire côté client
+
+Le serveur n'envoie que des codes ; le client les traduit en FR et en EN (toute chaîne vue par
+un joueur existe dans les deux langues). Liste tirée de `SERVER_ERROR_CODES` et
+`ENGINE_ERROR_CODES` (`packages/server/src/protocol/errors.ts`). `SERVER_ERROR_DOCS`, dans le
+même fichier, documente chaque code serveur.
+
+Codes du serveur (`SERVER_ERROR_CODES`) : `BAD_MESSAGE`, `MESSAGE_TOO_LARGE`,
+`NOT_AUTHENTICATED`, `ALREADY_AUTHENTICATED`, `BAD_TOKEN`, `ROOM_NOT_FOUND`, `ROOM_FULL`,
+`NAME_INVALID`, `NAME_TAKEN`, `NOT_HOST`, `GAME_ALREADY_STARTED`, `GAME_NOT_STARTED`,
+`GAME_NOT_ENDED`, `NOT_ENOUGH_PLAYERS`, `TOO_MANY_PLAYERS`, `NOT_A_PLAYER`, `CHAT_CLOSED`,
+`CHAT_FORBIDDEN`, `TEXT_INVALID`, `SESSION_REPLACED`, `KICKED`, `ROOM_EXPIRED`, `INTERNAL`.
+
+Codes du moteur, relayés tels quels (`ENGINE_ERROR_CODES`) : `BAD_PLAYER_COUNT`,
+`DUPLICATE_PLAYER`, `INVALID_COMPOSITION`, `UNKNOWN_PLAYER`, `PLAYER_DEAD`, `WRONG_PHASE`,
+`NOT_YOUR_TURN`, `INVALID_TARGET`, `INVALID_CHOICE`, `ABILITY_SPENT`.
+
+Les routes HTTP utilisent en plus `METHOD_NOT_ALLOWED` et `NOT_FOUND` (corps JSON `{ "code": ... }`),
+à traduire aussi si le client les affiche. Côté Cloudflare, le Durable Object répond en interne
+`ROOM_EXISTS` et `UPGRADE_REQUIRED` : le Worker ne les relaie pas tels quels au client.
 
 ### `@wolfsona/client`
 
@@ -73,8 +146,13 @@ en cours. Son identité de session tient dans un jeton signé, pas dans la mémo
 
 ## Ce qui est volontairement simple en v1
 
-- **Un seul processus serveur.** Pas de répartition de charge. Les parties étant en mémoire,
-  passer à plusieurs instances demanderait un routage par salon — à faire quand le trafic
-  l'exigera, pas avant.
-- **Redémarrer le serveur interrompt les parties en cours.** Assumé. Persister l'état en cours
-  est une complexité que rien ne justifie tant que les déploiements sont rares.
+- **Un salon vit dans un seul endroit.** Un Durable Object (Cloudflare) ou un processus Node ;
+  pas de répartition d'un même salon sur plusieurs machines. Sur Node, passer à plusieurs
+  instances demanderait un routage par salon — à faire quand le trafic l'exigera, pas avant.
+- **Sur Node, redémarrer le serveur interrompt les parties en cours** : elles vivent en
+  mémoire. Assumé. **Ce n'est pas vrai sur Cloudflare** : l'état est persisté dans le stockage
+  du Durable Object, les minuteurs reposent sur l'alarme, et les joueurs se reconnectent avec
+  leur jeton (voir [DEPLOY.md](DEPLOY.md), section « Ce qui se passe à un déploiement », pour ce
+  qui reste à vérifier).
+- **Pas de limitation de débit applicative** : à poser côté Cloudflare avant une exposition
+  publique.
