@@ -6,6 +6,7 @@ import type { Camp, RoleDefinition } from './roles.js';
  */
 export type RoleId =
   | 'FOOL'
+  | 'MAGICIAN'
   | 'PRIESTESS'
   | 'EMPRESS'
   | 'EMPEROR'
@@ -14,6 +15,7 @@ export type RoleId =
   | 'CHARIOT'
   | 'JUSTICE'
   | 'HERMIT'
+  | 'FORTUNE'
   | 'STRENGTH'
   | 'HANGED_MAN'
   | 'DEATH'
@@ -23,6 +25,7 @@ export type RoleId =
   | 'STAR'
   | 'MOON'
   | 'SUN'
+  | 'JUDGEMENT'
   | 'WORLD';
 
 /**
@@ -41,6 +44,9 @@ export type RoleId =
  * les décomptes de victoire et les jugements de camp. `threat` empêche la victoire du village
  * tant que le porteur vit ; `appearsAs` fausse ce que voient les pouvoirs d'enquête ; le
  * crochet `victory` d'un gestionnaire peut proclamer une victoire propre (voir `checkVictory`).
+ * `follower` marque un suiveur : il sert son camp sans compter parmi ceux qui empêchent la
+ * victoire du village. `Player.disguise` (posé par un pouvoir d'illusion, valable un seul tour,
+ * lu par `apparentCampOf`) fausse ce que voient les enquêtes, sans toucher au camp réel.
  */
 export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
   FOOL: {
@@ -50,6 +56,16 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     maxCount: null,
     knowsAllies: false,
     i18nKey: 'role.fool',
+  },
+  MAGICIAN: {
+    id: 'MAGICIAN',
+    arcana: 'MAGICIAN',
+    camp: 'wolves',
+    maxCount: 1,
+    nightPriority: 45,
+    knowsAllies: false,
+    follower: true,
+    i18nKey: 'role.magician',
   },
   PRIESTESS: {
     id: 'PRIESTESS',
@@ -121,6 +137,15 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     nightPriority: 40,
     knowsAllies: false,
     i18nKey: 'role.hermit',
+  },
+  FORTUNE: {
+    id: 'FORTUNE',
+    arcana: 'FORTUNE',
+    camp: 'village',
+    maxCount: 1,
+    nightPriority: 55,
+    knowsAllies: false,
+    i18nKey: 'role.fortune',
   },
   STRENGTH: {
     id: 'STRENGTH',
@@ -200,6 +225,15 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     nightPriority: 60,
     knowsAllies: false,
     i18nKey: 'role.sun',
+  },
+  JUDGEMENT: {
+    id: 'JUDGEMENT',
+    arcana: 'JUDGEMENT',
+    camp: 'village',
+    maxCount: 1,
+    nightPriority: 90,
+    knowsAllies: false,
+    i18nKey: 'role.judgement',
   },
   WORLD: {
     id: 'WORLD',

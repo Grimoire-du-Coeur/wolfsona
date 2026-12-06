@@ -430,6 +430,17 @@ function nightAction(
     }
     case 'SUN':
       return night([]);
+    case 'MAGICIAN': {
+      const target = pick(
+        rng,
+        view.players.filter((p) => p.alive),
+      )?.id;
+      return night(target === undefined ? [] : [target]);
+    }
+    case 'FORTUNE':
+      return night(first === undefined ? [] : [first]);
+    case 'JUDGEMENT':
+      return night([]);
     case 'FOOL':
     case 'EMPEROR':
     case 'TEMPERANCE':

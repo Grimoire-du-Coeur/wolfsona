@@ -444,8 +444,9 @@ function finish(state: GameState, next: 'day' | 'night'): GameState {
 /**
  * La victoire, dans cet ordre : 1) le crochet `victory` de chaque joueur, mort ou vif (premier
  * non nul) ; 2) plus aucun vivant ; 3) le couple mixte, seul debout (mixte selon l'allégeance) ;
- * 4) le village, s'il ne reste aucun hostile (allégeance loups) ni rôle `threat` vivant ; les
- * loups, s'il reste un hostile et que tous les vivants ont un rôle de loup.
+ * 4) le village, s'il ne reste aucun hostile (vivant d'allégeance loups dont le rôle n'est pas
+ * `follower` : un suiveur ne suffit pas à empêcher la victoire du village) ni rôle `threat`
+ * vivant ; les loups, s'il reste un hostile et que tous les vivants ont un rôle de loup.
  */
 export function checkVictory(state: GameState): Winner | null {
   for (const p of state.players) {
@@ -463,7 +464,9 @@ export function checkVictory(state: GameState): Winner | null {
       return 'lovers';
     }
   }
-  const hostile = alive.filter((p) => allegianceOf(p) === 'wolves').length;
+  const hostile = alive.filter(
+    (p) => allegianceOf(p) === 'wolves' && ROLES[p.role].follower !== true,
+  ).length;
   if (hostile === 0 && !alive.some((p) => ROLES[p.role].threat === true)) return 'village';
   if (hostile > 0 && alive.every((p) => campOf(p.role) === 'wolves')) return 'wolves';
   return null;

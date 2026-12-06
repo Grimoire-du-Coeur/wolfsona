@@ -11,6 +11,7 @@ export {
 export { ROLE_TEXTS, type Locale } from './i18n.js';
 export { pick, pickIndex, shuffle, type Rng } from './rng.js';
 export {
+  FORTUNE_POWERS,
   HANDLERS,
   type DayHandler,
   type DeathHandler,
@@ -26,7 +27,7 @@ export {
   type Action,
   type Assignment,
 } from './engine.js';
-export { allegianceOf } from './state.js';
+export { allegianceOf, apparentCampOf } from './state.js';
 export { viewFor, type PlayerSummary, type PlayerView } from './view.js';
 export type {
   Attack,
