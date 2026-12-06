@@ -2,6 +2,8 @@
 // ([vars]) et le secret (`wrangler secret put SESSION_SECRET`, jamais dans wrangler.toml).
 export interface Env {
   readonly ROOMS: DurableObjectNamespace;
+  /** Binding de limitation de Cloudflare : optionnel, approximatif (voir wrangler.toml). */
+  readonly CREATE_LIMITER?: RateLimit;
   readonly SESSION_SECRET?: string;
   readonly NODE_ENV?: string;
   readonly CORS_ORIGINS?: string;

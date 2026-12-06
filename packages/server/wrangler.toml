@@ -19,12 +19,27 @@ class_name = "RoomDurableObject"
 tag = "v1"
 new_sqlite_classes = ["RoomDurableObject"]
 
+# Limite de créations de salon (POST /rooms) : 5 par minute et par IP. Binding OPTIONNEL,
+# approximatif et propre à chaque emplacement Cloudflare ; disponibilité sur le plan gratuit à
+# vérifier. Ce bloc peut être retiré sans casser le Worker (le limiteur en mémoire reste actif).
+# Source : https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+# (consultée le 2026-12-06).
+[[ratelimits]]
+name = "CREATE_LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 5
+period = 60
+
 # Variables publiques. Pas de secret ici.
 [vars]
 NODE_ENV = "production"
 # Origines autorisées à ouvrir une WebSocket (séparées par des virgules, comparaison exacte).
-# À remplacer par l'adresse réelle du client avant de déployer.
-CORS_ORIGINS = "https://wolfsona.pages.dev"
+# Valeur de remplacement volontairement inutilisable : tant qu'elle n'est pas remplacée par
+# l'origine réelle du client, toute WebSocket et toute création de salon répond 403. L'ancienne
+# valeur désignait un nom que n'importe qui pouvait réserver. Voir docs/DEPLOY.md.
+CORS_ORIGINS = "https://client.invalid"
 NIGHT_STEP_SECONDS = "45"
 DAY_SECONDS = "240"
 DEATH_ACTION_SECONDS = "30"
