@@ -8,7 +8,7 @@ ce qui est pris, ce qui est libre, et la règle du jeu derrière chaque carte.
 
 ---
 
-## Les 13 arcanes attribués
+## Les 16 arcanes attribués
 
 ### 0 — Le Mat · *Villageois* · Village
 
@@ -29,6 +29,16 @@ tir de La Tour, ni le chagrin d'amour. La Mort voit quand même la victime des l
 gaspiller sa potion ; personne n'apprend si la protection a servi. L'Impératrice est la mère qui
 abrite, mais qui ne peut couver toujours le même.
 *Casse en dessous de 8 joueurs : un loup seul peut être bloqué indéfiniment, avec La Mort.*
+
+### IV — L'Empereur · *Empereur* · Village
+
+Ton vote compte double, mais tout le monde sait dès le début qui tu es. Son rôle est révélé
+publiquement à tous, loups compris, avant la nuit 1 ; son bulletin pèse 2 au dépouillement (une
+égalité pondérée n'élimine personne). La Justice voit les bulletins bruts, sans pondération. Mort,
+il ne vote plus. L'Empereur est l'autorité visible de tous : il gouverne à la vue de chacun, et
+paie d'être la cible évidente des loups.
+*Casse en dessous de 8 joueurs (deux voix sur six) et sans protecteur comme L'Impératrice, où il
+meurt presque toujours la nuit 1.*
 
 ### VI — Les Amoureux · *Cupidon* · Village
 
@@ -76,6 +86,18 @@ Deux potions, une seule fois chacune dans la partie : l'une annule la mort de la
 tue. L'arcane de la Mort n'est pas la fin dans le tarot — c'est le **renversement**. Elle est la
 seule à pouvoir défaire ce que la nuit a fait.
 
+### XIV — Tempérance · *Tempérance* · Village
+
+Une fois dans la partie, pendant le vote, tu peux lever la sentence : le condamné du jour est
+épargné. Elle déclare en secret son pouvoir (action `day`, `options: ['annul']`) avant la clôture
+du vote, qui se clôt au dernier bulletin : elle peut donc retenir le sien. L'effet joue à la
+clôture (dernier bulletin ou minuteur) ; une annonce publique et anonyme dit que la sentence est
+levée. Le pouvoir n'est consommé que s'il épargne quelqu'un ; la déclaration expire avec le jour.
+Elle peut s'épargner elle-même. Une sentence levée est une absence de mort : ni verdict de La
+Justice, ni tir de La Tour, ni révélation de L'Étoile, ni chagrin d'amour. Elle ne couvre que le
+vote. Tempérance est la mesure qui retient la main du village.
+*Casse en dessous de 8 joueurs, et cumulée au Soleil en dessous de 10.*
+
 ### XVI — La Tour · *Chasseur* · Village
 
 En mourant, abat immédiatement un joueur de son choix. La Tour, c'est l'effondrement soudain qui
@@ -95,6 +117,17 @@ choix. L'Étoile est la lumière qui reste après la chute : l'espoir légué au
 
 Chaque nuit, les loups se concertent et dévorent une victime. Ils se connaissent entre eux.
 La Lune est l'arcane de l'illusion et du mensonge : rien n'y est ce qu'il paraît.
+
+### XIX — Le Soleil · *Soleil* · Village
+
+Chaque nuit, tu rends un autre joueur insoupçonnable : le vote du lendemain ne peut pas l'éliminer.
+Jamais lui-même, ni le même joueur deux nuits de suite ; une nuit sans choix remet cette
+interdiction à zéro. L'immunité est secrète (la cible n'est pas prévenue) et ne vaut que pour le
+jour du même tour, même si Le Soleil meurt cette nuit-là. Les votes contre l'immunisé sont
+acceptés : s'il arrive en tête, personne n'est éliminé et la sentence levée est annoncée
+publiquement. Il peut immuniser un loup. Il ne protège que du vote, pas des attaques de la nuit.
+Le Soleil est la lumière qui lave du soupçon.
+*Casse en dessous de 8 joueurs et à 3-4 survivants, où un vote perdu donne la partie aux loups.*
 
 ### XXI — Le Monde · *Monde* · Village
 
@@ -134,10 +167,13 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 | 30 | XVIII — La Lune | Les loups désignent une victime |
 | 40 | IX — L'Ermite | Observe le tour des loups |
 | 50 | II — La Papesse | Sonde un joueur |
+| 60 | XIX — Le Soleil | Rend un joueur insoupçonnable pour le vote du lendemain |
 | 70 | XIII — La Mort | Sauve ou tue, en connaissant la victime des loups |
 
 > La Mort agit en dernier : son pouvoir n'a de sens qu'une fois la victime des loups connue.
 > La Tour n'apparaît pas ici — elle se déclenche à la mort, pas pendant la nuit.
+> L'Empereur n'y figure pas : son pouvoir est passif et public. Tempérance non plus : elle agit le
+> jour, pendant le vote.
 > Le Chariot et La Force n'y figurent pas : leur résistance est passive, appliquée à l'aube ou au
 > moment du tir.
 >
@@ -146,20 +182,17 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 
 ---
 
-## Les 9 arcanes encore libres
+## Les 6 arcanes encore libres
 
 Rien n'est figé. Les pistes ci-dessous sont des amorces, pas des décisions.
 
 | Arcane | Piste |
 |---|---|
 | I — Le Bateleur | Illusionniste : fait apparaître un joueur sous un faux camp |
-| IV — L'Empereur | Son vote compte double, mais son rôle est public |
 | V — Le Pape | Convertit un joueur à son camp, une fois dans la partie |
 | X — La Roue de Fortune | Son pouvoir change chaque nuit, tiré au sort |
 | XII — Le Pendu | Gagne uniquement s'il est éliminé par le vote du village |
-| XIV — Tempérance | Peut annuler un vote du jour |
 | XV — Le Diable | Loup solitaire : gagne seul, les loups l'ignorent |
-| XIX — Le Soleil | Rend un joueur insoupçonnable pendant une journée |
 | XX — Le Jugement | Ressuscite un mort, une fois dans la partie |
 
 ### Comment un rôle est retenu
