@@ -4,12 +4,34 @@ import type { Camp, RoleDefinition } from './roles.js';
  * Identifiant d'un rôle. Un rôle porte un arcane, et un seul : l'identifiant du rôle est
  * donc celui de son arcane.
  */
-export type RoleId = 'FOOL' | 'PRIESTESS' | 'LOVERS' | 'HERMIT' | 'DEATH' | 'TOWER' | 'MOON';
+export type RoleId =
+  | 'FOOL'
+  | 'PRIESTESS'
+  | 'EMPRESS'
+  | 'EMPEROR'
+  | 'LOVERS'
+  | 'CHARIOT'
+  | 'JUSTICE'
+  | 'HERMIT'
+  | 'STRENGTH'
+  | 'DEATH'
+  | 'TEMPERANCE'
+  | 'TOWER'
+  | 'STAR'
+  | 'MOON'
+  | 'SUN'
+  | 'WORLD';
 
 /**
  * Le registre des rôles jouables. Source de vérité : docs/ARCANES.md.
  *
- * Ajouter un arcane = une entrée ici + son gestionnaire dans handlers.ts. Le moteur ne bouge pas.
+ * Ajouter un arcane = une entrée ici + son gestionnaire dans handlers.ts. Le moteur ne bouge pas :
+ * protections de nuit (`NightContext.protections`), résistances innées (`onAttacked`, via
+ * `strike`), savoir initial (`onSetup`, à la création de la partie) et témoin des morts
+ * (`onWitness`, appelé par `kill` pour chaque vivant), poids du bulletin (`voteWeight`),
+ * interception d'un coup (`intercept`, consulté par `strike` avant `onAttacked`) et pouvoir de
+ * jour (`day`, action `day` pendant le vote) sont des mécanismes génériques du moteur, que
+ * n'importe quel gestionnaire peut utiliser sans que le moteur nomme un rôle.
  */
 export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
   FOOL: {
@@ -29,6 +51,24 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     i18nKey: 'role.priestess',
   },
+  EMPRESS: {
+    id: 'EMPRESS',
+    arcana: 'EMPRESS',
+    camp: 'village',
+    maxCount: 1,
+    nightPriority: 20,
+    knowsAllies: false,
+    i18nKey: 'role.empress',
+  },
+  EMPEROR: {
+    id: 'EMPEROR',
+    arcana: 'EMPEROR',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    voteWeight: 2,
+    i18nKey: 'role.emperor',
+  },
   LOVERS: {
     id: 'LOVERS',
     arcana: 'LOVERS',
@@ -39,6 +79,22 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     i18nKey: 'role.lovers',
   },
+  CHARIOT: {
+    id: 'CHARIOT',
+    arcana: 'CHARIOT',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.chariot',
+  },
+  JUSTICE: {
+    id: 'JUSTICE',
+    arcana: 'JUSTICE',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.justice',
+  },
   HERMIT: {
     id: 'HERMIT',
     arcana: 'HERMIT',
@@ -47,6 +103,14 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     nightPriority: 40,
     knowsAllies: false,
     i18nKey: 'role.hermit',
+  },
+  STRENGTH: {
+    id: 'STRENGTH',
+    arcana: 'STRENGTH',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.strength',
   },
   DEATH: {
     id: 'DEATH',
@@ -57,6 +121,14 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     i18nKey: 'role.death',
   },
+  TEMPERANCE: {
+    id: 'TEMPERANCE',
+    arcana: 'TEMPERANCE',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.temperance',
+  },
   TOWER: {
     id: 'TOWER',
     arcana: 'TOWER',
@@ -64,6 +136,14 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     maxCount: 1,
     knowsAllies: false,
     i18nKey: 'role.tower',
+  },
+  STAR: {
+    id: 'STAR',
+    arcana: 'STAR',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.star',
   },
   MOON: {
     id: 'MOON',
@@ -73,6 +153,23 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     nightPriority: 30,
     knowsAllies: true,
     i18nKey: 'role.moon',
+  },
+  SUN: {
+    id: 'SUN',
+    arcana: 'SUN',
+    camp: 'village',
+    maxCount: 1,
+    nightPriority: 60,
+    knowsAllies: false,
+    i18nKey: 'role.sun',
+  },
+  WORLD: {
+    id: 'WORLD',
+    arcana: 'WORLD',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.world',
   },
 };
 

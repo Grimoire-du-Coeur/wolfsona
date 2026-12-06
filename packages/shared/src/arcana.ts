@@ -5,7 +5,7 @@
  * seules les *illustrations* de Persona sont sous licence. Voir docs/ASSETS.md.
  *
  * Chaque rôle du jeu porte un arcane. Tous les arcanes n'ont pas encore de rôle —
- * les 15 restants sont la réserve d'extension (voir docs/ARCANES.md).
+ * les 6 restants sont la réserve d'extension (voir docs/ARCANES.md).
  */
 export const ARCANA = {
   FOOL: { numeral: '0', fr: 'Le Mat', en: 'The Fool' },
