@@ -53,6 +53,8 @@ export interface ServerConfig {
   readonly corsOrigins: readonly string[];
   /** `*` n'est honoré qu'hors production : à passer à `isOriginAllowed`. */
   readonly allowWildcardOrigin: boolean;
+  /** Vrai derrière un proxy de confiance : l'IP du client est lue dans `X-Real-IP`. */
+  readonly trustProxy: boolean;
   readonly sessionSecret: string;
   readonly nodeEnv: NodeEnv;
   readonly room: RoomConfig;
@@ -168,6 +170,7 @@ export function readServerConfig(env: Record<string, string | undefined>): Confi
       port,
       corsOrigins,
       allowWildcardOrigin: !production,
+      trustProxy: read(env, 'TRUST_PROXY') === 'true',
       sessionSecret,
       nodeEnv,
       room: { ...DEFAULT_ROOM_CONFIG, ...durations },
