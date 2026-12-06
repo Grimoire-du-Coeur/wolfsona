@@ -414,6 +414,8 @@ function nightAction(
     }
     case 'PRIESTESS':
       return night(first === undefined ? [] : [first]);
+    case 'EMPRESS':
+      return night(first === undefined ? [] : [first]);
     case 'HERMIT':
       return night([], rng() < 0.7 ? ['peek'] : []);
     case 'LOVERS': {
@@ -435,6 +437,8 @@ function nightAction(
     }
     case 'FOOL':
     case 'TOWER':
+    case 'CHARIOT':
+    case 'STRENGTH':
       return null;
   }
 }

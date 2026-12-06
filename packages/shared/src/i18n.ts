@@ -8,6 +8,12 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
   fr: {
     'role.fool': 'Aucun pouvoir : ta seule arme est ta parole pendant le débat.',
     'role.priestess': "Chaque nuit, tu découvres le camp d'un joueur.",
+    'role.empress':
+      'Chaque nuit, tu protèges un joueur des attaques de la nuit, jamais le même deux nuits de suite.',
+    'role.chariot':
+      "La première attaque qui devrait te tuer, d'où qu'elle vienne, échoue en silence ; le vote du village n'en est pas une.",
+    'role.strength':
+      "Tu survis une seule fois à l'attaque des loups, mais ils sauront que tu leur as résisté.",
     'role.lovers':
       'La première nuit, tu lies deux joueurs : ils se découvrent et meurent ensemble.',
     'role.hermit': 'Pendant le tour des loups, tu peux entrouvrir les yeux et en apercevoir un.',
@@ -18,6 +24,11 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
   en: {
     'role.fool': 'No power: your only weapon is your voice during the debate.',
     'role.priestess': "Each night, you learn one player's side.",
+    'role.empress':
+      "Each night, you shield one player from the night's attacks, never the same one twice in a row.",
+    'role.chariot':
+      'The first attack that should kill you, wherever it comes from, silently fails; the village vote is not an attack.',
+    'role.strength': "You survive the wolves' attack once, but they will know you withstood them.",
     'role.lovers':
       'On the first night, you bind two players: they know each other and die together.',
     'role.hermit': "During the wolves' turn, you may peek and glimpse one of them.",
