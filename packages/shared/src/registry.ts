@@ -9,13 +9,16 @@ export type RoleId =
   | 'PRIESTESS'
   | 'EMPRESS'
   | 'EMPEROR'
+  | 'HIEROPHANT'
   | 'LOVERS'
   | 'CHARIOT'
   | 'JUSTICE'
   | 'HERMIT'
   | 'STRENGTH'
+  | 'HANGED_MAN'
   | 'DEATH'
   | 'TEMPERANCE'
+  | 'DEVIL'
   | 'TOWER'
   | 'STAR'
   | 'MOON'
@@ -32,6 +35,12 @@ export type RoleId =
  * interception d'un coup (`intercept`, consulté par `strike` avant `onAttacked`) et pouvoir de
  * jour (`day`, action `day` pendant le vote) sont des mécanismes génériques du moteur, que
  * n'importe quel gestionnaire peut utiliser sans que le moteur nomme un rôle.
+ *
+ * Camps et victoire : `camp` est le camp du rôle (qui agit, qui attaque). L'allégeance d'un
+ * joueur (`allegianceOf`) vaut ce camp, sauf conversion (`Player.camp`) ; c'est elle que lisent
+ * les décomptes de victoire et les jugements de camp. `threat` empêche la victoire du village
+ * tant que le porteur vit ; `appearsAs` fausse ce que voient les pouvoirs d'enquête ; le
+ * crochet `victory` d'un gestionnaire peut proclamer une victoire propre (voir `checkVictory`).
  */
 export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
   FOOL: {
@@ -68,6 +77,15 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     voteWeight: 2,
     i18nKey: 'role.emperor',
+  },
+  HIEROPHANT: {
+    id: 'HIEROPHANT',
+    arcana: 'HIEROPHANT',
+    camp: 'village',
+    maxCount: 1,
+    nightPriority: 15,
+    knowsAllies: false,
+    i18nKey: 'role.hierophant',
   },
   LOVERS: {
     id: 'LOVERS',
@@ -112,6 +130,15 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     i18nKey: 'role.strength',
   },
+  HANGED_MAN: {
+    id: 'HANGED_MAN',
+    arcana: 'HANGED_MAN',
+    camp: 'solo',
+    maxCount: 1,
+    knowsAllies: false,
+    appearsAs: 'village',
+    i18nKey: 'role.hangedMan',
+  },
   DEATH: {
     id: 'DEATH',
     arcana: 'DEATH',
@@ -128,6 +155,17 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     maxCount: 1,
     knowsAllies: false,
     i18nKey: 'role.temperance',
+  },
+  DEVIL: {
+    id: 'DEVIL',
+    arcana: 'DEVIL',
+    camp: 'solo',
+    maxCount: 1,
+    nightPriority: 80,
+    knowsAllies: false,
+    threat: true,
+    appearsAs: 'wolves',
+    i18nKey: 'role.devil',
   },
   TOWER: {
     id: 'TOWER',

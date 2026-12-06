@@ -5,6 +5,7 @@ import { shuffle, type Rng } from './rng.js';
 import {
   addEvent,
   alivePlayers,
+  allegianceOf,
   at,
   fail,
   findPlayer,
@@ -440,7 +441,17 @@ function finish(state: GameState, next: 'day' | 'night'): GameState {
   return next === 'day' ? startDay(state) : startNight(state);
 }
 
+/**
+ * La victoire, dans cet ordre : 1) le crochet `victory` de chaque joueur, mort ou vif (premier
+ * non nul) ; 2) plus aucun vivant ; 3) le couple mixte, seul debout (mixte selon l'allégeance) ;
+ * 4) le village, s'il ne reste aucun hostile (allégeance loups) ni rôle `threat` vivant ; les
+ * loups, s'il reste un hostile et que tous les vivants ont un rôle de loup.
+ */
 export function checkVictory(state: GameState): Winner | null {
+  for (const p of state.players) {
+    const winner = HANDLERS[p.role].victory?.(state, p) ?? null;
+    if (winner !== null) return winner;
+  }
   const alive = alivePlayers(state);
   if (alive.length === 0) return 'none';
   // Un couple qui traverse les camps gagne seul, s'il est le dernier debout.
@@ -448,12 +459,12 @@ export function checkVictory(state: GameState): Winner | null {
   const [couple] = state.bonds;
   if (couple !== undefined && alive.length === 2) {
     const [a, b] = couple.players.map((id) => findPlayer(state, id));
-    if (a?.alive === true && b?.alive === true && campOf(a.role) !== campOf(b.role)) {
+    if (a?.alive === true && b?.alive === true && allegianceOf(a) !== allegianceOf(b)) {
       return 'lovers';
     }
   }
-  const wolves = alive.filter((p) => campOf(p.role) === 'wolves').length;
-  if (wolves === 0) return 'village';
-  if (wolves === alive.length) return 'wolves';
+  const hostile = alive.filter((p) => allegianceOf(p) === 'wolves').length;
+  if (hostile === 0 && !alive.some((p) => ROLES[p.role].threat === true)) return 'village';
+  if (hostile > 0 && alive.every((p) => campOf(p.role) === 'wolves')) return 'wolves';
   return null;
 }

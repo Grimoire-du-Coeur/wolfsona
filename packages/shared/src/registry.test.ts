@@ -6,8 +6,8 @@ import { ROLES, ROLE_IDS } from './registry.js';
 import { pick, pickIndex, shuffle } from './rng.js';
 
 describe('ROLES', () => {
-  it('contient les 16 rôles', () => {
-    expect(ROLE_IDS).toHaveLength(16);
+  it('contient les 19 rôles', () => {
+    expect(ROLE_IDS).toHaveLength(19);
   });
 
   it("porte l'identifiant de sa clé et un arcane unique", () => {
@@ -35,6 +35,9 @@ describe('ROLES', () => {
       EMPEROR: undefined,
       TEMPERANCE: undefined,
       SUN: 60,
+      HIEROPHANT: 15,
+      HANGED_MAN: undefined,
+      DEVIL: 80,
     });
   });
 
@@ -47,6 +50,34 @@ describe('ROLES', () => {
     expect(ROLES.LOVERS.firstNightOnly).toBe(true);
     expect(ROLE_IDS.filter((id) => ROLES[id].camp === 'wolves')).toEqual(['MOON']);
     expect(ROLE_IDS.filter((id) => ROLES[id].knowsAllies)).toEqual(['MOON']);
+  });
+
+  it('range Le Pendu et Le Diable seuls dans le camp solo, avec leurs drapeaux et crochets', () => {
+    expect(ROLE_IDS.filter((id) => ROLES[id].camp === 'solo')).toEqual(['HANGED_MAN', 'DEVIL']);
+    expect(ROLES.HANGED_MAN.appearsAs).toBe('village');
+    expect(ROLES.DEVIL.appearsAs).toBe('wolves');
+    expect(ROLES.DEVIL.threat).toBe(true);
+    expect(ROLE_IDS.filter((id) => ROLES[id].threat === true)).toEqual(['DEVIL']);
+    expect(HANDLERS.HANGED_MAN.victory).toBeTypeOf('function');
+    expect(HANDLERS.DEVIL.victory).toBeTypeOf('function');
+    expect(HANDLERS.HANGED_MAN.night).toBeUndefined();
+    expect(ROLES.DEVIL.nightPriority).toBe(80);
+  });
+
+  it('range Le Pape dans le village avec son action de nuit', () => {
+    expect(ROLES.HIEROPHANT.camp).toBe('village');
+    expect(ROLES.HIEROPHANT.maxCount).toBe(1);
+    expect(ROLES.HIEROPHANT.nightPriority).toBe(15);
+    expect(ROLES.HIEROPHANT.knowsAllies).toBe(false);
+    expect(HANDLERS.HIEROPHANT.night).toBeDefined();
+    expect(HANDLERS.HIEROPHANT.initialState).toEqual({ conversionUsed: false });
+  });
+
+  it('a un texte FR et EN non vide pour Le Pape, Le Pendu et Le Diable', () => {
+    for (const key of ['role.hierophant', 'role.hangedMan', 'role.devil']) {
+      expect(ROLE_TEXTS.fr[key], `${key} FR`).toBeTruthy();
+      expect(ROLE_TEXTS.en[key], `${key} EN`).toBeTruthy();
+    }
   });
 
   it('donne un gestionnaire de nuit à chaque rôle nocturne, et à eux seuls', () => {

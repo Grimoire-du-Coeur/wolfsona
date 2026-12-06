@@ -1,4 +1,4 @@
-import type { RoleId } from './registry.js';
+import { campOf, type RoleId } from './registry.js';
 import type { Camp } from './roles.js';
 
 export type PlayerId = string;
@@ -12,6 +12,19 @@ export interface Player {
    * le moteur ne connaît aucun champ particulier.
    */
   readonly roleState: Readonly<Record<string, unknown>>;
+  /**
+   * Allégeance imposée par une conversion ; absente par défaut (le camp du rôle s'applique).
+   * Lire avec `allegianceOf`, jamais directement.
+   */
+  readonly camp?: Camp;
+}
+
+/**
+ * Le camp que sert réellement un joueur : celui imposé par une conversion, sinon celui de son
+ * rôle. Lecture tolérante : un instantané enregistré avant les conversions n'a pas le champ.
+ */
+export function allegianceOf(player: Player): Camp {
+  return player.camp ?? campOf(player.role);
 }
 
 /** Un lien entre deux joueurs : si l'un meurt, l'autre le suit. */
@@ -52,7 +65,7 @@ export interface DeathReport {
   readonly votes: Readonly<Record<PlayerId, PlayerId | null>> | null;
 }
 
-export type Winner = 'village' | 'wolves' | 'lovers' | 'none';
+export type Winner = 'village' | 'wolves' | 'lovers' | 'hangedMan' | 'devil' | 'none';
 
 export type DeathCause = 'night' | 'vote' | 'grief' | 'ability';
 
@@ -114,6 +127,7 @@ export type GameEvent =
       readonly wolfVote: boolean;
     }
   | { readonly kind: 'roleRevealed'; readonly player: PlayerId; readonly role: RoleId }
+  | { readonly kind: 'converted'; readonly camp: Camp }
   | { readonly kind: 'sentenceLifted'; readonly player: PlayerId }
   | { readonly kind: 'gameOver'; readonly winner: Winner };
 
