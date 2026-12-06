@@ -54,8 +54,6 @@
 //     une exception du moteur (par ex. RangeError de `at`) devient INTERNAL.
 import {
   ROLES,
-  MAX_PLAYERS,
-  MIN_PLAYERS,
   apply,
   campOf,
   createGame,
@@ -251,7 +249,7 @@ export function handle(state: RoomState, event: RoomEvent, deps: RoomDeps): Hand
   const next = finalize(syncTimer(step.state, now, deps.config), now, deps.config);
   const effects = [
     ...step.effects,
-    ...diffEffects(state, next, now, step.sync),
+    ...diffEffects(state, next, now, step.sync, deps.config),
     ...historyEffects(next, step.sync),
   ];
   return { state: next, effects };
@@ -682,7 +680,7 @@ function lobbySignature(state: RoomState): string {
   ]);
 }
 
-function lobbyMessage(state: RoomState, hostId: PlayerId): ServerMessage {
+function lobbyMessage(state: RoomState, hostId: PlayerId, config: RoomConfig): ServerMessage {
   return {
     type: 'lobby',
     code: state.code,
@@ -694,8 +692,8 @@ function lobbyMessage(state: RoomState, hostId: PlayerId): ServerMessage {
       connected: m.connected,
       isHost: m.id === hostId,
     })),
-    minPlayers: MIN_PLAYERS,
-    maxPlayers: MAX_PLAYERS,
+    minPlayers: config.minPlayers,
+    maxPlayers: config.maxPlayers,
   };
 }
 
@@ -708,6 +706,7 @@ function diffEffects(
   after: RoomState,
   now: number,
   force: PlayerId | null,
+  config: RoomConfig,
 ): Effect[] {
   const hostId = after.hostId;
   const online = after.members.filter((m) => m.connected);
@@ -716,7 +715,7 @@ function diffEffects(
   const effects: Effect[] = [];
   for (const member of online) {
     if (lobbyChanged || member.id === force)
-      effects.push(send(member.id, lobbyMessage(after, hostId)));
+      effects.push(send(member.id, lobbyMessage(after, hostId, config)));
   }
   for (const member of online) {
     const next = visibleSnapshot(after, member.id);
