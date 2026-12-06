@@ -7,6 +7,12 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Trois arcanes (lot 5/5 de l'extension « 15 arcanes restants », qui est ainsi close : 22 arcanes
+  sur 22) : I — Le Bateleur, X — La Roue de Fortune, XX — Le Jugement. Hors compositions par
+  défaut. Mécanismes génériques : drapeau `follower` (un rôle de loups qui ne bloque pas la
+  victoire du village), `Player.disguise` et `apparentCampOf` (illusion d'un tour sur le camp
+  apparent). Nouveaux événements : `revived` (public) et `fortune` (privé). Choix de règles à
+  valider dans `docs/ENGINE.md`.
 - Trois arcanes (lot 4/5 de l'extension « 15 arcanes restants ») : V — Le Pape, XII — Le Pendu,
   XV — Le Diable ; premiers rôles solitaires et première conversion de camp. Hors compositions par
   défaut. Mécanismes génériques : crochet `RoleHandler.victory` (victoire propre, consulté en

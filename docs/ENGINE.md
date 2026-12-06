@@ -17,7 +17,7 @@ d'actions et de la graine du générateur.
 
 | Fichier | Rôle |
 |---|---|
-| `registry.ts` | Les 19 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
+| `registry.ts` | Les 22 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
 | `handlers.ts` | Le pouvoir de chaque rôle : validation et résolution de son action. |
 | `compositions.ts` | La composition imposée pour chaque effectif, de 6 à 12. |
 | `engine.ts` | Les phases, la cascade des morts, la victoire. Ne connaît aucun rôle par son nom. |
@@ -152,6 +152,24 @@ client les traduit.
 | `PlayerSummary.camp` | Allégeance d'un joueur, visible de lui seul et de tous en fin de partie (`null` sinon, même mort, allié ou amoureux) : un converti l'est en secret. |
 | Effectif maximal et camp | 1 pour Le Pape (village), Le Pendu et Le Diable (solo). |
 | Compositions par défaut | Le Pape, Le Pendu et Le Diable sont disponibles mais absents des compositions par défaut. |
+| Le Bateleur : camp | Camp loups, mais hors meute (`knowsAllies: false`) : ni vu ni voyant, absent du chat des loups ; les loups peuvent le dévorer. Marqué `follower` : il ne bloque pas la victoire du village, même seul survivant. |
+| Le Bateleur : illusion | Inverse le camp apparent de la cible (`Player.disguise`), valable la seule nuit en cours ; prioritaire sur `appearsAs` et sur une conversion. Trompe tout pouvoir d'enquête : La Papesse et la sonde de La Roue. |
+| Le Bateleur : cible | Soi-même permis, jamais le même joueur deux nuits de suite (une nuit sans choix remet à zéro). Aucun retour pour lui, la cible ni l'enquêteur. Lui-même paraît du camp des loups. |
+| Le Bateleur : La Justice | Son allégeance est loups : son bulletin compte comme un vote de loup (`wolfVote`) et son exécution est une sentence juste. |
+| Le Bateleur : priorité | 45 : après le tour des loups, avant La Papesse. |
+| La Roue : tirage | À la résolution de la nuit, après le choix d'une cible à l'aveugle : `rng` n'existe pas dans `startNight`. Liste fixe `[PRIESTESS, EMPRESS, SUN]`, tirage uniforme. Pas de tirage sans cible ; jamais elle-même. |
+| La Roue : pouvoirs d'origine | Aucune de leurs contraintes (pas d'interdiction de reprendre la même cible). |
+| La Roue : information | Elle apprend le pouvoir tiré (événement privé `fortune`), pas s'il a servi. |
+| La Roue : durée | Protection et immunité tiennent si elle meurt cette nuit. |
+| La Roue : Soleil et Tempérance | Le premier dans l'ordre des joueurs écarte le coup (même `intercept`). |
+| La Roue : priorité | 55 : après La Papesse, avant Le Soleil. |
+| Le Jugement : moment | Priorité 90, en dernier ; le retour a lieu à l'aube. Le ressuscité n'est ni ciblable ni acteur cette nuit. |
+| Le Jugement : cibles | Seuls les morts d'avant cette nuit, tout mort éligible, loup compris. S'abstenir ne consomme pas le pouvoir. |
+| Le Jugement : ressuscité | Garde rôle, allégeance (conversion comprise) et ressources dépensées (potions, bouclier du Chariot, résistance de La Force, conversion du Pape). La Tour et L'Étoile se déclenchent de nouveau à une seconde mort. |
+| Le Jugement : amoureux | Le lien d'amour reste, mais le partenaire reste mort. |
+| Le Jugement : information | Son rôle reste public. Annonce publique et anonyme `revived`. Elle tient si Le Jugement meurt cette nuit. |
+| Effectif maximal et camp | 1 pour Le Bateleur (loups, `follower`), La Roue et Le Jugement (village). |
+| Compositions par défaut | Le Bateleur, La Roue et Le Jugement sont disponibles mais absents des compositions par défaut. |
 | Serveur | L'action `day` n'est pas encore relayée par le serveur. |
 
 ## Ajouter un arcane
@@ -193,11 +211,20 @@ client les traduit.
 - `threat` (registre, déclaratif) : tant qu'un joueur vivant porte ce rôle, le village n'a pas
   gagné, même sans aucun loup (Le Diable).
 - `appearsAs` (registre, déclaratif) : le camp que voient les pouvoirs d'enquête au lieu de
-  l'allégeance réelle (La Papesse). Réutilisable par Le Bateleur (lot 5).
+  l'allégeance réelle (La Papesse). Le Bateleur le contourne par `Player.disguise`.
 - `Player.camp` et `allegianceOf(player)` : `camp` n'existe que pour un joueur converti ; on lit
   toujours `allegianceOf` (camp imposé, sinon camp du rôle), jamais le champ directement : un
   instantané ancien ne l'a pas. Règle : ce qui juge un camp lit l'allégeance, ce qui juge qui
   agit ou qui attaque lit le rôle (`campOf`).
+- `follower` (registre, déclaratif) : le rôle sert son camp sans compter parmi les hostiles qui
+  empêchent la victoire du village (Le Bateleur).
+- `Player.disguise` (`{ camp, round }`) et `apparentCampOf(state, player)` : le camp que montre un
+  joueur aux pouvoirs d'enquête. Le masque ne vaut que pour le tour en cours et prime sur
+  `appearsAs` et l'allégeance ; les enquêtes lisent `apparentCampOf`. Jamais projeté dans `viewFor`.
+- Événements `revived` (public, anonyme : un mort revient) et `fortune` (privé : le pouvoir tiré
+  par La Roue). Aides partagées dans `handlers.ts` : `inspect` (apprendre le camp apparent),
+  `shelter` (mettre à l'abri des attaques de la nuit), `immunityIntercept` (immunité au vote,
+  `lit` / `litRound`) et `isPackWolf` (loup de la meute : rôle loups qui connaît ses alliés).
 
 `engine.ts` ne doit pas changer. S'il le faut, c'est que le moteur manque d'un point
 d'extension : à discuter avant d'écrire le `if`. Les lots précédents ont justement ajouté des
@@ -207,8 +234,9 @@ un instantané plus ancien), et, pour VIII, XVII et XXI, les crochets `onSetup` 
 ainsi que la lecture des événements `roleRevealed` par `view.ts`. Le lot 3 (IV, XIV, XIX) ajoute
 `voteWeight`, `intercept` et `day`, eux aussi génériques et réutilisables par les lots suivants.
 Le lot 4 (V, XII, XV) ajoute `victory`, `threat`, `appearsAs`, `Player.camp` et `allegianceOf` :
-ces extensions sont elles aussi génériques et réutilisables (Le Bateleur, au lot 5, s'appuiera sur
-`appearsAs`).
+ces extensions sont elles aussi génériques et réutilisables. Le lot 5 (I, X, XX) a clos
+l'extension avec `follower`, `Player.disguise` / `apparentCampOf`, les événements `revived` et
+`fortune` et les aides `inspect`, `shelter`, `immunityIntercept` et `isPackWolf`.
 
 ## Le salon et le serveur
 
