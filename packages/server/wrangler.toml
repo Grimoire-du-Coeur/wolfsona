@@ -1,0 +1,34 @@
+# Adaptateur Cloudflare Workers + Durable Objects du serveur temps réel (voir docs/DEPLOY.md).
+# Rien ici ne déploie quoi que ce soit : `npm run build:worker` n'est qu'un essai de compilation.
+name = "wolfsona-server"
+main = "worker/index.ts"
+
+# Date de compatibilité du runtime workerd. Elle fixe, entre autres, la réponse automatique à la
+# trame Close des WebSockets. Aucun drapeau `nodejs_compat` : le coeur n'utilise que des API Web
+# standard (WebCrypto `crypto.subtle`, `crypto.getRandomValues`, `crypto.randomUUID`,
+# TextEncoder, btoa/atob) et le module `cloudflare:workers`, tous présents sans lui.
+compatibility_date = "2026-12-06"
+
+# Un salon = un Durable Object, nommé par son code (`idFromName`).
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDurableObject"
+
+# `new_sqlite_classes` : le stockage SQLite est le SEUL disponible sur le plan gratuit.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDurableObject"]
+
+# Variables publiques. Pas de secret ici.
+[vars]
+NODE_ENV = "production"
+# Origines autorisées à ouvrir une WebSocket (séparées par des virgules, comparaison exacte).
+# À remplacer par l'adresse réelle du client avant de déployer.
+CORS_ORIGINS = "https://wolfsona.pages.dev"
+NIGHT_STEP_SECONDS = "45"
+DAY_SECONDS = "240"
+DEATH_ACTION_SECONDS = "30"
+
+# SESSION_SECRET : JAMAIS dans ce fichier. En production (32 caractères au moins) :
+#   node -e "console.log(crypto.randomBytes(32).toString('base64url'))"  puis  npx wrangler secret put SESSION_SECRET
+# En local : copier .dev.vars.example en .dev.vars (ignoré par git).
