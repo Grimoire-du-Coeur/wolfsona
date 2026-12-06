@@ -63,11 +63,24 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView | null
       .filter((id) => id !== me.id),
   );
 
+  // Rôles révélés à tous par un événement public (ou visible de ce joueur) : même filtre que le journal.
+  const visibleLog = state.log.filter((e) => e.visibleTo === 'all' || e.visibleTo.includes(me.id));
+  const revealed = new Set(
+    visibleLog.flatMap((e) => (e.event.kind === 'roleRevealed' ? [e.event.player] : [])),
+  );
+
   const players = state.players.map((p) => ({
     id: p.id,
     alive: p.alive,
     role:
-      ended || !p.alive || p.id === me.id || partners.has(p.id) || isAlly(p.role) ? p.role : null,
+      ended ||
+      !p.alive ||
+      p.id === me.id ||
+      partners.has(p.id) ||
+      revealed.has(p.id) ||
+      isAlly(p.role)
+        ? p.role
+        : null,
   }));
 
   let yourTurn = false;
@@ -115,8 +128,6 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView | null
     allyChoices,
     pendingDeathAction,
     winner: phase.kind === 'ended' ? phase.winner : null,
-    events: state.log
-      .filter((e) => e.visibleTo === 'all' || e.visibleTo.includes(me.id))
-      .map((e) => e.event),
+    events: visibleLog.map((e) => e.event),
   };
 }

@@ -67,19 +67,26 @@ export function createGameWithRoles(assignments: readonly Assignment[]): Result 
       return fail('INVALID_COMPOSITION');
     }
   }
-  return ok(
-    startNight({
-      players: assignments.map(({ id, role }) => ({
-        id,
-        role,
-        alive: true,
-        roleState: HANDLERS[role].initialState ?? {},
-      })),
-      bonds: [],
-      round: 0,
-      log: [],
-    }),
+  // Phase provisoire : `startNight` la remplace aussitôt ; elle ne sert qu'à typer l'état que
+  // reçoivent les crochets `onSetup`.
+  const initial: GameState = {
+    phase: { kind: 'night', order: [], step: 0, submissions: {}, attacks: [], protections: [] },
+    players: assignments.map(({ id, role }) => ({
+      id,
+      role,
+      alive: true,
+      roleState: HANDLERS[role].initialState ?? {},
+    })),
+    bonds: [],
+    round: 0,
+    log: [],
+  };
+  // Savoir initial (`onSetup`), dans l'ordre des joueurs, avant l'événement de la première nuit.
+  const informed = initial.players.reduce(
+    (acc, p) => HANDLERS[p.role].onSetup?.(acc, p) ?? acc,
+    initial,
   );
+  return ok(startNight(informed));
 }
 
 /** Applique une action. Ne modifie jamais l'état reçu. */
@@ -236,7 +243,7 @@ function resolveDay(state: GameState, votes: DayPhase['votes']): GameState {
   if (leaders.length !== 1 || eliminated === undefined) {
     return finish(addEvent(state, { kind: 'noElimination' }), 'night');
   }
-  const result = strike(state, [{ target: eliminated, source: null }], 'vote');
+  const result = strike(state, [{ target: eliminated, source: null }], 'vote', votes);
   return afterDeaths(result.state, result.triggers, 'night');
 }
 
@@ -251,6 +258,7 @@ function strike(
   state: GameState,
   hits: readonly { readonly target: PlayerId; readonly source: Hit['source'] }[],
   cause: DeathCause,
+  votes: DayPhase['votes'] | null = null,
 ): { state: GameState; triggers: PlayerId[] } {
   let next = state;
   const victims: PlayerId[] = [];
@@ -261,7 +269,7 @@ function strike(
     if (absorbed === null) victims.push(target);
     else next = absorbed;
   }
-  return kill(next, victims, cause);
+  return kill(next, victims, cause, votes);
 }
 
 /**
@@ -272,6 +280,7 @@ function kill(
   state: GameState,
   ids: readonly PlayerId[],
   cause: DeathCause,
+  votes: DayPhase['votes'] | null = null,
 ): { state: GameState; triggers: PlayerId[] } {
   const queue = ids.map((id) => ({ id, cause }));
   const triggers: PlayerId[] = [];
@@ -290,6 +299,20 @@ function kill(
       role: player.role,
       cause: item.cause,
     });
+    // Témoins : chaque joueur encore vivant (le mort n'en est plus un) peut apprendre quelque
+    // chose de cette mort, avant que le chagrin n'en entraîne d'autres.
+    const report = {
+      player: player.id,
+      role: player.role,
+      cause: item.cause,
+      votes: item.cause === 'vote' ? votes : null,
+    };
+    for (const witness of next.players) {
+      const current = findPlayer(next, witness.id);
+      if (current?.alive !== true) continue;
+      const onWitness = HANDLERS[current.role].onWitness;
+      if (onWitness !== undefined) next = onWitness(next, current, report);
+    }
     for (const bond of next.bonds) {
       if (!bond.players.includes(player.id)) continue;
       for (const partner of bond.players) {
