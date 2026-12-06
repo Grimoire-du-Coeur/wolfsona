@@ -114,6 +114,7 @@ export type GameEvent =
       readonly wolfVote: boolean;
     }
   | { readonly kind: 'roleRevealed'; readonly player: PlayerId; readonly role: RoleId }
+  | { readonly kind: 'sentenceLifted'; readonly player: PlayerId }
   | { readonly kind: 'gameOver'; readonly winner: Winner };
 
 export interface LoggedEvent {

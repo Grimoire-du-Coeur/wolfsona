@@ -24,6 +24,11 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
       'Dès le début, tu connais la liste exacte des rôles en jeu, mais pas qui les tient.',
     'role.justice':
       "Quand le village exécute un joueur, tu apprends si la sentence était juste et si un loup l'a votée.",
+    'role.emperor': 'Ton vote compte double, mais tout le monde sait dès le début qui tu es.',
+    'role.temperance':
+      'Une fois dans la partie, pendant le vote, tu peux lever la sentence : le condamné du jour est épargné.',
+    'role.sun':
+      "Chaque nuit, tu rends un autre joueur insoupçonnable : le vote du lendemain ne peut pas l'éliminer.",
     'role.star': "En mourant, tu révèles à tous le rôle d'un joueur vivant de ton choix.",
   },
   en: {
@@ -44,6 +49,11 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
       'From the start, you know the exact list of roles in play, but not who holds them.',
     'role.justice':
       'When the village executes a player, you learn whether the sentence was just and whether a wolf voted for it.',
+    'role.emperor': 'Your vote counts twice, but everyone knows who you are from the start.',
+    'role.temperance':
+      "Once per game, during the vote, you may lift the sentence: the day's condemned is spared.",
+    'role.sun':
+      "Each night, you put another player above suspicion: the next day's vote cannot eliminate them.",
     'role.star': 'When you die, you reveal to everyone the role of a living player of your choice.',
   },
 };

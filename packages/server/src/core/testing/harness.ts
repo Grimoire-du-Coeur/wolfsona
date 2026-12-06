@@ -426,7 +426,11 @@ function nightAction(
       const poison = view.you.roleState['poisonUsed'] !== true && rng() < 0.15 ? first : undefined;
       return night(poison === undefined ? [] : [poison], save ? ['save'] : []);
     }
+    case 'SUN':
+      return night([]);
     case 'FOOL':
+    case 'EMPEROR':
+    case 'TEMPERANCE':
     case 'TOWER':
     case 'CHARIOT':
     case 'STRENGTH':

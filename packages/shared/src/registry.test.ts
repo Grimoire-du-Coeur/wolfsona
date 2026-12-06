@@ -6,8 +6,8 @@ import { ROLES, ROLE_IDS } from './registry.js';
 import { pick, pickIndex, shuffle } from './rng.js';
 
 describe('ROLES', () => {
-  it('contient les 13 rôles', () => {
-    expect(ROLE_IDS).toHaveLength(13);
+  it('contient les 16 rôles', () => {
+    expect(ROLE_IDS).toHaveLength(16);
   });
 
   it("porte l'identifiant de sa clé et un arcane unique", () => {
@@ -32,6 +32,9 @@ describe('ROLES', () => {
       JUSTICE: undefined,
       STAR: undefined,
       WORLD: undefined,
+      EMPEROR: undefined,
+      TEMPERANCE: undefined,
+      SUN: 60,
     });
   });
 
@@ -81,6 +84,27 @@ describe('ROLES', () => {
     expect(HANDLERS.WORLD.onSetup).toBeTypeOf('function');
     expect(HANDLERS.JUSTICE.onWitness).toBeTypeOf('function');
     expect(HANDLERS.STAR.onDeath).toBeDefined();
+  });
+
+  it("range L'Empereur, Tempérance et Le Soleil dans le village, avec leurs crochets", () => {
+    for (const id of ['EMPEROR', 'TEMPERANCE', 'SUN'] as const) {
+      expect(ROLES[id].camp, id).toBe('village');
+      expect(ROLES[id].maxCount, id).toBe(1);
+      expect(ROLES[id].knowsAllies, id).toBe(false);
+    }
+    expect(ROLES.EMPEROR.voteWeight).toBe(2);
+    expect(HANDLERS.EMPEROR.onSetup).toBeTypeOf('function');
+    expect(HANDLERS.TEMPERANCE.day).toBeDefined();
+    expect(HANDLERS.TEMPERANCE.intercept).toBeTypeOf('function');
+    expect(HANDLERS.SUN.night).toBeDefined();
+    expect(HANDLERS.SUN.intercept).toBeTypeOf('function');
+  });
+
+  it("a un texte FR et EN non vide pour L'Empereur, Tempérance et Le Soleil", () => {
+    for (const key of ['role.emperor', 'role.temperance', 'role.sun']) {
+      expect(ROLE_TEXTS.fr[key], `${key} FR`).toBeTruthy();
+      expect(ROLE_TEXTS.en[key], `${key} EN`).toBeTruthy();
+    }
   });
 
   it('a un texte FR et EN pour les trois nouveaux rôles', () => {
