@@ -17,7 +17,7 @@ d'actions et de la graine du générateur.
 
 | Fichier | Rôle |
 |---|---|
-| `registry.ts` | Les 13 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
+| `registry.ts` | Les 16 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
 | `handlers.ts` | Le pouvoir de chaque rôle : validation et résolution de son action. |
 | `compositions.ts` | La composition imposée pour chaque effectif, de 6 à 12. |
 | `engine.ts` | Les phases, la cascade des morts, la victoire. Ne connaît aucun rôle par son nom. |
@@ -29,6 +29,7 @@ d'actions et de la graine du générateur.
 | Action | Quand |
 |---|---|
 | `night` | Un joueur dont c'est l'étape soumet son choix (`targets`, `options`). Il peut changer d'avis tant que l'étape n'est pas résolue. |
+| `day` | Le jour, pouvoir d'un vivant (Tempérance). Ne clôt pas le vote. Refus dans l'ordre : `WRONG_PHASE`, `UNKNOWN_PLAYER`, `PLAYER_DEAD`, `NOT_YOUR_TURN` (rôle sans pouvoir de jour), puis validation du rôle. |
 | `vote` | Le jour, un vivant vote contre un joueur, ou blanc (`null`). |
 | `deathAction` | Un mort dont le pouvoir se déclenche (La Tour) choisit sa cible. |
 | `timeout` | Le minuteur du serveur a expiré : la phase se résout avec ce qui a été reçu. |
@@ -39,17 +40,18 @@ Le moteur n'a pas de minuteur : c'est le serveur qui décide quand une phase fin
 ## Le déroulement
 
 ```
-début de partie : onSetup (Le Monde reçoit la composition)
+début de partie : onSetup (Le Monde reçoit la composition ; L'Empereur est révélé publiquement)
 nuit : étape par étape, dans l'ordre des priorités
   └─ aube : protections, puis résistances, puis morts, toutes ensemble
        └─ morts en cascade (amoureux) → témoins (onWitness) → pouvoirs de mort (La Tour, L'Étoile), un par un
             └─ victoire ? sinon → jour
-jour : vote
-  └─ élimination → cascade → pouvoirs de mort → victoire ? sinon → nuit suivante
+jour : pouvoirs de jour (`day`) et vote pondéré
+  └─ coup du vote → interception (Soleil, Tempérance) ? sentence levée : élimination → cascade → pouvoirs de mort → victoire ? sinon → nuit suivante
 ```
 
-- **À l'aube, ordre des défenses** : sauvetage de La Mort (déjà appliqué pendant la nuit), puis
-  protections (`ctx.protections`), puis résistances innées (`onAttacked`). Une résistance n'est
+- **Ordre des défenses** : sauvetage de La Mort (déjà appliqué pendant la nuit), puis
+  protections (`ctx.protections`, à l'aube), puis interception (`intercept`), puis résistances
+  innées (`onAttacked`). Une résistance n'est
   consommée que si l'attaque porte vraiment.
 - **Les morts de la nuit ne tombent qu'à l'aube.** Une victime des loups qui agit plus tard dans
   la nuit (La Papesse) agit encore. La Mort voit donc la victime et peut la sauver.
@@ -104,13 +106,39 @@ client les traduit.
 | L'Étoile : ordre et issue | Avec La Tour, l'ordre dans la file est l'ordre des morts. Elle agit même si l'issue de la partie est déjà jouée. |
 | Effectif maximal et camp | 1 pour Le Monde, La Justice et L'Étoile ; tous trois du camp village. |
 | Compositions par défaut | Le Monde, La Justice et L'Étoile sont disponibles (`createGameWithRoles`) mais absents des compositions par défaut. |
+| L'Empereur : camp et effectif | Village, 1 au plus. |
+| L'Empereur : publicité | Public pour tous, loups compris, dès avant la nuit 1 (événement public `roleRevealed` posé par `onSetup`). Certitude assumée, payée par le fait d'être la cible évidente des loups. |
+| L'Empereur : poids | Bulletin de poids 2 (`voteWeight`). Une égalité pondérée n'élimine personne. |
+| L'Empereur : La Justice | Elle voit les bulletins bruts, sans pondération. |
+| L'Empereur : mort | Mort, il ne vote plus. |
+| Tempérance : forme | Pouvoir de jour réactif (action `day`, `options: ['annul']`). Alternative écartée : une décision de nuit, à l'aveugle. |
+| Tempérance : moment | À déclarer avant la clôture : le vote se clôt au dernier bulletin, elle peut donc retenir le sien. |
+| Tempérance : déclaration | Secrète (aucun événement) ; l'effet joue à la clôture (dernier bulletin ou `timeout`). |
+| Tempérance : annonce | Événement public et anonyme `sentenceLifted`. |
+| Tempérance : consommation | Consommée seulement si elle épargne quelqu'un ; la déclaration expire avec le jour. |
+| Tempérance : soi-même | Peut s'épargner. |
+| Tempérance : sentence levée | Aucune mort : ni Justice, ni Tour, ni Étoile, ni chagrin. |
+| Tempérance : portée | Ne couvre que le vote. |
+| Le Soleil : cible | Pas lui-même. |
+| Le Soleil : répétition | Pas deux nuits de suite ; une nuit sans choix remet à zéro. |
+| Le Soleil : information | Immunité secrète. Alternative écartée : une annonce publique à l'aube. |
+| Le Soleil : votes | Les votes contre l'immunisé sont acceptés ; s'il est en tête, personne n'est éliminé et `sentenceLifted` est public. |
+| Le Soleil : durée | Tient si Le Soleil meurt cette nuit ; ne vaut que pour le jour du même tour. |
+| Le Soleil : portée | Ne protège que du vote. |
+| Le Soleil : loups | Peut immuniser un loup. |
+| Le Soleil : priorité | 60 : après La Papesse, avant La Mort. |
+| Soleil + Tempérance | Le premier dans l'ordre des joueurs écarte le coup ; l'autre n'est pas consommé. |
+| Effectif maximal et camp | 1 pour L'Empereur, Tempérance et Le Soleil ; tous trois du camp village. |
+| Compositions par défaut | L'Empereur, Tempérance et Le Soleil sont disponibles mais absents des compositions par défaut. |
+| Serveur | L'action `day` n'est pas encore relayée par le serveur. |
 
 ## Ajouter un arcane
 
 1. Ajouter son identifiant à `RoleId` et son entrée dans `ROLES` (`registry.ts`).
 2. Écrire son gestionnaire dans `handlers.ts` : `night` s'il agit la nuit, `onDeath` s'il agit
    en mourant, `onAttacked` s'il résiste, `initialState` s'il a des ressources à suivre, `onSetup` s'il agit à la création de la partie,
-   `onWitness` s'il réagit à une mort réelle.
+   `onWitness` s'il réagit à une mort réelle, `day` s'il a un pouvoir de jour, `intercept` s'il
+   écarte les coups d'un tiers.
 3. Ajouter sa description FR et EN dans `i18n.ts`.
 4. Écrire ses tests, en particulier ses combinaisons avec les autres rôles.
 
@@ -126,6 +154,13 @@ client les traduit.
   si la cause est le vote, `null` sinon. Renvoie le nouvel état (p. ex. `verdict`).
 - `view.ts` dérive la visibilité du rôle des événements `roleRevealed` visibles : un rôle révélé
   publiquement (L'Étoile) devient visible de tous sans toucher au moteur.
+- `voteWeight` (registre, déclaratif) : poids du bulletin du rôle au dépouillement du vote (1 par
+  défaut). Les témoins reçoivent les bulletins bruts.
+- `intercept(state, holder, target, hit)` : un tiers écarte un coup. Consulté par `strike` pour
+  chaque joueur, dans l'ordre des joueurs, avant `onAttacked` ; le premier qui renvoie un état
+  l'emporte, les suivants ne sont pas consultés, et aucune résistance n'est consommée.
+- `day` (`validate`, `resolve`) : pouvoir de jour, exercé par l'action `day` sans nouvelle phase ;
+  il ne clôt pas le vote.
 - `ctx.protections` : dans `night.resolve`, ajouter un joueur à la liste le met à l'abri des
   attaques de la nuit ; l'aube écarte les coups qui le visent.
 
@@ -134,7 +169,8 @@ d'extension : à discuter avant d'écrire le `if`. Les lots précédents ont jus
 extensions génériques, réutilisables sans que le moteur nomme un rôle : `strike` (porte les coups
 et consulte `onAttacked`), `protections` (`NightPhase.protections`, lu de façon tolérante dans
 un instantané plus ancien), et, pour VIII, XVII et XXI, les crochets `onSetup` et `onWitness`
-ainsi que la lecture des événements `roleRevealed` par `view.ts`.
+ainsi que la lecture des événements `roleRevealed` par `view.ts`. Le lot 3 (IV, XIV, XIX) ajoute
+`voteWeight`, `intercept` et `day`, eux aussi génériques et réutilisables par les lots suivants.
 
 ## Le salon et le serveur
 
