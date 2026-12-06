@@ -8,15 +8,18 @@ export type RoleId =
   | 'FOOL'
   | 'PRIESTESS'
   | 'EMPRESS'
+  | 'EMPEROR'
   | 'LOVERS'
   | 'CHARIOT'
   | 'JUSTICE'
   | 'HERMIT'
   | 'STRENGTH'
   | 'DEATH'
+  | 'TEMPERANCE'
   | 'TOWER'
   | 'STAR'
   | 'MOON'
+  | 'SUN'
   | 'WORLD';
 
 /**
@@ -25,8 +28,10 @@ export type RoleId =
  * Ajouter un arcane = une entrée ici + son gestionnaire dans handlers.ts. Le moteur ne bouge pas :
  * protections de nuit (`NightContext.protections`), résistances innées (`onAttacked`, via
  * `strike`), savoir initial (`onSetup`, à la création de la partie) et témoin des morts
- * (`onWitness`, appelé par `kill` pour chaque vivant) sont des mécanismes génériques du moteur,
- * que n'importe quel gestionnaire peut utiliser sans que le moteur nomme un rôle.
+ * (`onWitness`, appelé par `kill` pour chaque vivant), poids du bulletin (`voteWeight`),
+ * interception d'un coup (`intercept`, consulté par `strike` avant `onAttacked`) et pouvoir de
+ * jour (`day`, action `day` pendant le vote) sont des mécanismes génériques du moteur, que
+ * n'importe quel gestionnaire peut utiliser sans que le moteur nomme un rôle.
  */
 export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
   FOOL: {
@@ -54,6 +59,15 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     nightPriority: 20,
     knowsAllies: false,
     i18nKey: 'role.empress',
+  },
+  EMPEROR: {
+    id: 'EMPEROR',
+    arcana: 'EMPEROR',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    voteWeight: 2,
+    i18nKey: 'role.emperor',
   },
   LOVERS: {
     id: 'LOVERS',
@@ -107,6 +121,14 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     knowsAllies: false,
     i18nKey: 'role.death',
   },
+  TEMPERANCE: {
+    id: 'TEMPERANCE',
+    arcana: 'TEMPERANCE',
+    camp: 'village',
+    maxCount: 1,
+    knowsAllies: false,
+    i18nKey: 'role.temperance',
+  },
   TOWER: {
     id: 'TOWER',
     arcana: 'TOWER',
@@ -131,6 +153,15 @@ export const ROLES: Readonly<Record<RoleId, RoleDefinition>> = {
     nightPriority: 30,
     knowsAllies: true,
     i18nKey: 'role.moon',
+  },
+  SUN: {
+    id: 'SUN',
+    arcana: 'SUN',
+    camp: 'village',
+    maxCount: 1,
+    nightPriority: 60,
+    knowsAllies: false,
+    i18nKey: 'role.sun',
   },
   WORLD: {
     id: 'WORLD',
