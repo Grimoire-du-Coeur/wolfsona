@@ -79,9 +79,9 @@ plus récent.
    affiche les journaux. L'emplacement exact des onglets et la commande `wrangler tail` sont
    **à vérifier** : ils ne sont pas couverts par la recherche documentaire du 2026-12-06.
 
-Un essai à blanc existe, sans compte ni déploiement : `npm run build` puis
-`npm run build:worker --workspace @wolfsona/server` (`wrangler deploy --dry-run`). En local,
-`npm run dev:worker --workspace @wolfsona/server` après avoir copié
+Un essai à blanc existe, sans compte ni déploiement : `npm run build:worker --workspace @wolfsona/server`
+(`wrangler deploy --dry-run`, qui construit d'abord `@wolfsona/shared` lui-même). En local,
+`npm run dev:worker --workspace @wolfsona/server` (idem) après avoir copié
 `packages/server/.dev.vars.example` en `.dev.vars` (ignoré par git).
 
 ### Les limites du plan gratuit
