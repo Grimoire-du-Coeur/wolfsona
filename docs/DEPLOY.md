@@ -1,9 +1,9 @@
 # 🚀 Déploiement
 
-> **Cible proposée : Cloudflare Workers + Durable Objects, plan gratuit. À VALIDER PAR LE
-> MAINTENEUR.** Node reste supporté pour le développement local et pour un éventuel VPS.
-> La décision d'origine (VPS) reste consignée dans [DESIGN.md](DESIGN.md), avec une note de
-> révision.
+> **Cible retenue le 06/12/2026 : Cloudflare Workers + Durable Objects (plan gratuit) pour le
+> serveur, Cloudflare Pages pour le client.** Node reste supporté pour le développement local et
+> comme repli sur un VPS. La décision d'origine (VPS) et sa révision sont consignées dans
+> [DESIGN.md](DESIGN.md).
 
 ## Pourquoi cette cible
 
@@ -15,11 +15,13 @@ Contexte : budget nul, charge faible (quelques dizaines de joueurs simultanés p
 - **Cloudflare Durable Objects** : un salon = un objet, avec son stockage SQLite et ses
   WebSockets. L'API d'hibernation permet de ne pas garder l'objet en mémoire entre deux
   messages, et l'état est persisté : un redémarrage n'interrompt pas la partie.
-- **Un VPS** reste possible (section B) si le mainteneur préfère un processus permanent ; le
-  coeur du salon est le même dans les deux cas ([ARCHITECTURE.md](ARCHITECTURE.md)).
+- **Un VPS** reste possible en repli (section B) : le coeur du salon est le même dans les deux
+  cas ([ARCHITECTURE.md](ARCHITECTURE.md)).
 
-Le client statique (`packages/client`) s'hébergera à part : **hors périmètre de ce document**.
-Il faudra seulement renseigner son adresse dans `CORS_ORIGINS`.
+Le client statique (`packages/client`) sera hébergé sur Cloudflare Pages ; sa mise en ligne sera
+décrite ici avec le premier déploiement
+([#15](https://github.com/Grimoire-du-Coeur/wolfsona/issues/15)). Il faudra renseigner son
+adresse dans `CORS_ORIGINS`.
 
 ---
 

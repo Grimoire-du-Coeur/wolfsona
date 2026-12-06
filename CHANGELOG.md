@@ -9,7 +9,7 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 - Serveur temps réel (`@wolfsona/server`) : salons, arrivées par pseudo et code, hôte, chat à trois
   canaux (public, loups, morts), minuteurs de phase, jetons de reprise de session, expiration des
-  salons. Choix de règles à valider dans `docs/ENGINE.md`.
+  salons. Choix de règles validés pour la v1 dans `docs/ENGINE.md`.
 - Protocole client/serveur : messages, codes d'erreur et bornes (`packages/server/src/protocol`) ;
   seule `viewFor(état, joueur)` part vers le navigateur. Liste des messages et des codes dans
   `docs/ARCHITECTURE.md`.
@@ -28,9 +28,12 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Modifié
 
-- Hébergement : cible proposée Cloudflare Workers + Durable Objects (plan gratuit), à valider par le
-  mainteneur ; Node conservé pour le local et un éventuel VPS. `docs/DEPLOY.md` réécrit,
-  `docs/ARCHITECTURE.md` et `.env.example` mis à jour, note de révision dans `docs/DESIGN.md`.
+- Hébergement : Cloudflare Workers + Durable Objects (plan gratuit) retenu à la place du VPS, client
+  sur Cloudflare Pages ; Node conservé pour le local et en repli. `docs/DEPLOY.md` réécrit,
+  `docs/ARCHITECTURE.md` et `.env.example` mis à jour, révision consignée dans `docs/DESIGN.md`.
+- Interface : Svelte 5 + Vite retenu pour `packages/client`.
+- Flux de branches : `develop` intègre le travail, `main` ne reçoit que des versions (voir
+  `CONTRIBUTING.md`).
 - Outillage `.claude/` ignoré par Prettier et ESLint.
 - Script `dev` du serveur : construit `@wolfsona/shared` puis lance `tsx watch` (au lieu de
   `node --watch --experimental-strip-types`).

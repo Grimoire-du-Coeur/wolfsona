@@ -58,7 +58,10 @@ client les traduit.
 
 ## Les choix faits là où les documents se taisent
 
-À valider. Chacun tient en une ligne de code et peut changer sans toucher au reste.
+**Validés pour la v1** le 06/12/2026, tels qu'implémentés ; ils seront rediscutés après la
+première partie de test à 7 joueurs
+([#16](https://github.com/Grimoire-du-Coeur/wolfsona/issues/16)). Chacun tient en une ligne de
+code et peut changer sans toucher au reste.
 
 | Situation | Choix actuel |
 |---|---|
@@ -90,9 +93,10 @@ d'extension : à discuter avant d'écrire le `if`.
 
 Ce qui précède est le moteur (`@wolfsona/shared`). Le salon (`packages/server/src/core/room.ts`) est
 la couche qui lui parle : arrivées, hôte, chat, minuteurs, expiration. Là encore, les documents
-se taisent sur beaucoup de points ; voici ce qui est **réellement implémenté**. À valider par le
-mainteneur : chaque choix est isolé et peut changer sans toucher au reste (le détail numéroté est
-dans le commentaire en tête de `room.ts`).
+se taisent sur beaucoup de points ; voici ce qui est **réellement implémenté**. **Validé pour la
+v1** le 06/12/2026, à rediscuter après la première partie de test
+([#16](https://github.com/Grimoire-du-Coeur/wolfsona/issues/16)) : chaque choix est isolé et peut
+changer sans toucher au reste (le détail numéroté est dans le commentaire en tête de `room.ts`).
 
 | Situation | Choix actuel |
 |---|---|
