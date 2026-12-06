@@ -62,6 +62,8 @@ client les traduit.
 
 | Situation | Choix actuel |
 |---|---|
+| Fin du vote du jour | Dès que tous les vivants ont voté, le vote est clos : plus personne ne peut changer d'avis. Idem pour l'étape des loups. |
+| Victoire des loups | Quand il ne reste que des loups, pas dès la parité loups / villageois. |
 | Égalité au vote du jour | Personne n'est éliminé. |
 | Égalité au vote des loups | Tirage au sort parmi les plus votés. Aucun vote : pas de victime. |
 | Cupidon | Peut se lier lui-même. S'il ne choisit pas à temps, personne n'est lié. |
