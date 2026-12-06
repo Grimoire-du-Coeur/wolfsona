@@ -7,6 +7,11 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Trois arcanes (lot 2/5 de l'extension) : VIII — La Justice, XVII — L'Étoile, XXI — Le Monde ;
+  information privée et révélation publique dans le moteur. Hors compositions par défaut. Deux
+  crochets génériques, `RoleHandler.onSetup` (création de la partie) et `RoleHandler.onWitness`
+  (témoins d'une mort réelle, avec un `DeathReport`) ; `view.ts` dérive la visibilité du rôle des
+  événements `roleRevealed`. Choix de règles à valider dans `docs/ENGINE.md`.
 - Trois arcanes (lot 1/5 de l'extension) : III — L'Impératrice, VII — Le Chariot, XI — La Force ;
   protections de nuit et résistances passives dans le moteur. Hors compositions par défaut.
 - Serveur temps réel (`@wolfsona/server`) : salons, arrivées par pseudo et code, hôte, chat à trois
