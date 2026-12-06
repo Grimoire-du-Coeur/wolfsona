@@ -29,6 +29,12 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
       'Une fois dans la partie, pendant le vote, tu peux lever la sentence : le condamné du jour est épargné.',
     'role.sun':
       "Chaque nuit, tu rends un autre joueur insoupçonnable : le vote du lendemain ne peut pas l'éliminer.",
+    'role.hierophant':
+      "Une fois dans la partie, la nuit, tu convertis un joueur : s'il servait les loups, il gagne désormais avec le village, sans que personne d'autre le sache.",
+    'role.hangedMan':
+      "Tu ne gagnes que si le village te condamne par son vote : la partie s'arrête alors sur ta seule victoire.",
+    'role.devil':
+      'Chaque nuit, tu tues seul un joueur ; ni loup ni villageois, tu ne gagnes que si tu es le dernier vivant.',
     'role.star': "En mourant, tu révèles à tous le rôle d'un joueur vivant de ton choix.",
   },
   en: {
@@ -54,6 +60,12 @@ export const ROLE_TEXTS: Readonly<Record<Locale, Readonly<Record<string, string>
       "Once per game, during the vote, you may lift the sentence: the day's condemned is spared.",
     'role.sun':
       "Each night, you put another player above suspicion: the next day's vote cannot eliminate them.",
+    'role.hierophant':
+      'Once per game, at night, you convert a player: if they served the wolves, they now win with the village, and nobody else knows.',
+    'role.hangedMan':
+      'You only win if the village condemns you by vote: the game then ends on your sole victory.',
+    'role.devil':
+      'Each night, you kill a player alone; neither wolf nor villager, you only win if you are the last one alive.',
     'role.star': 'When you die, you reveal to everyone the role of a living player of your choice.',
   },
 };

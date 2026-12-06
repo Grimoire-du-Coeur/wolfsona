@@ -1,6 +1,8 @@
 import { HANDLERS } from './handlers.js';
 import { ROLES, type RoleId } from './registry.js';
+import type { Camp } from './roles.js';
 import {
+  allegianceOf,
   at,
   findPlayer,
   type GameEvent,
@@ -16,6 +18,11 @@ export interface PlayerSummary {
   readonly alive: boolean;
   /** `null` tant que ce joueur n'a pas le droit de connaître ce rôle. */
   readonly role: RoleId | null;
+  /**
+   * Allégeance du joueur : connue de lui seul et de tous quand la partie est finie, `null`
+   * sinon (un converti l'est en secret, même mort, allié ou amoureux).
+   */
+  readonly camp: Camp | null;
 }
 
 /**
@@ -81,6 +88,7 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView | null
       isAlly(p.role)
         ? p.role
         : null,
+    camp: ended || p.id === me.id ? allegianceOf(p) : null,
   }));
 
   let yourTurn = false;

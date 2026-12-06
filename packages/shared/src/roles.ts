@@ -33,6 +33,16 @@ export interface RoleDefinition {
   readonly knowsAllies: boolean;
   /** Poids du bulletin au vote du jour ; 1 si absent. */
   readonly voteWeight?: number;
+  /**
+   * Tant qu'un joueur vivant a ce rôle, le village n'a pas gagné, même sans aucun loup
+   * (ex. un solitaire qui tue seul).
+   */
+  readonly threat?: boolean;
+  /**
+   * Camp montré aux pouvoirs d'enquête (La Papesse) au lieu de l'allégeance réelle du
+   * porteur : un rôle qui se fait passer pour un autre camp.
+   */
+  readonly appearsAs?: Camp;
   /** Clé i18n de la description montrée au joueur. */
   readonly i18nKey: string;
 }
