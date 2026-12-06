@@ -17,7 +17,7 @@ d'actions et de la graine du générateur.
 
 | Fichier | Rôle |
 |---|---|
-| `registry.ts` | Les 7 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
+| `registry.ts` | Les 13 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
 | `handlers.ts` | Le pouvoir de chaque rôle : validation et résolution de son action. |
 | `compositions.ts` | La composition imposée pour chaque effectif, de 6 à 12. |
 | `engine.ts` | Les phases, la cascade des morts, la victoire. Ne connaît aucun rôle par son nom. |
@@ -39,14 +39,18 @@ Le moteur n'a pas de minuteur : c'est le serveur qui décide quand une phase fin
 ## Le déroulement
 
 ```
+début de partie : onSetup (Le Monde reçoit la composition)
 nuit : étape par étape, dans l'ordre des priorités
-  └─ aube : les morts de la nuit tombent toutes ensemble
-       └─ morts en cascade (amoureux) → pouvoirs de mort (La Tour), un par un
+  └─ aube : protections, puis résistances, puis morts, toutes ensemble
+       └─ morts en cascade (amoureux) → témoins (onWitness) → pouvoirs de mort (La Tour, L'Étoile), un par un
             └─ victoire ? sinon → jour
 jour : vote
   └─ élimination → cascade → pouvoirs de mort → victoire ? sinon → nuit suivante
 ```
 
+- **À l'aube, ordre des défenses** : sauvetage de La Mort (déjà appliqué pendant la nuit), puis
+  protections (`ctx.protections`), puis résistances innées (`onAttacked`). Une résistance n'est
+  consommée que si l'attaque porte vraiment.
 - **Les morts de la nuit ne tombent qu'à l'aube.** Une victime des loups qui agit plus tard dans
   la nuit (La Papesse) agit encore. La Mort voit donc la victime et peut la sauver.
 - **La victoire n'est vérifiée qu'une fois toute la cascade résolue**, tir de La Tour compris.
@@ -74,17 +78,63 @@ client les traduit.
 | Fin de partie | Tous morts : `none`. Le couple mixte gagne s'il est le dernier debout. |
 | Rôles révélés | Le rôle d'un mort est public. Tout est révélé à la fin. |
 | Compositions | Proposées, non tirées d'un document : à éprouver en jouant. |
+| L'Impératrice : auto-protection | Peut se protéger elle-même. |
+| L'Impératrice : poison | Bloque aussi le poison de La Mort, pas seulement les loups. |
+| L'Impératrice : portée | Les attaques de la nuit seulement : ni vote, ni tir de La Tour, ni chagrin d'amour. |
+| L'Impératrice : remise à zéro | Une nuit sans protection remet à zéro l'interdiction de reprendre la même cible. |
+| L'Impératrice : priorité | 20 : elle agit avant les loups. |
+| L'Impératrice : application | La protection s'applique à l'aube : La Mort voit quand même la victime et peut gaspiller sa potion. |
+| L'Impératrice : information | Aucun retour : personne n'apprend si la protection a servi. |
+| Le Chariot : « attaque » | Un coup d'un pouvoir (loups, poison, tir de La Tour). Le vote n'en est pas un (la survie publique serait une certitude) ; le chagrin d'amour non plus. |
+| Le Chariot : cumul | Loups et poison la même nuit : la première attaque est encaissée, la seconde tue. |
+| Le Chariot : discrétion | Seul lui le sait (événement privé `attackSurvived`). |
+| La Force : loups | Ne résiste qu'une fois, et seulement à une attaque du camp des loups (jugé par camp de l'agresseur). Poison, tir de La Tour et vote la tuent. |
+| La Force : information | Les loups vivants apprennent que leur proie a résisté (`attackSurvived`). |
+| Ordre des défenses | Sauvetage de La Mort, puis protection, puis résistance innée. |
+| Effectif maximal | 1 pour L'Impératrice, Le Chariot et La Force. |
+| Compositions par défaut | Les trois rôles sont disponibles mais absents des compositions par défaut. |
+| Le Monde : information | Reçoit avant la nuit 1 un événement privé `composition` : tous les rôles de la partie, doublons et son propre rôle compris, triés dans l'ordre du registre (jamais l'ordre des joueurs). |
+| Le Monde : composition | Figée au départ : elle n'est pas mise à jour quand des joueurs meurent. Aucune action. |
+| La Justice : verdict | Quand le vote tue directement un joueur et qu'elle est vivante (et n'est pas la condamnée), événement privé `verdict` : sentence juste ou non, et au moins un loup a voté contre lui. Ne nomme personne. |
+| La Justice : « juste » | Le condamné n'est pas du camp village, jugé par le camp de son rôle seul : un couple mixte est ignoré. |
+| La Justice : portée | Ni chagrin d'amour, ni tir de La Tour, ni vote sans élimination. Le verdict est posé avant la cascade de chagrin. |
+| La Justice : pesée des voix | Le rôle des morts étant public, le verdict nu n'apprendrait rien : on y ajoute si un loup a voté (`wolfVote`). |
+| L'Étoile : déclenchement | À sa mort, quelle qu'en soit la cause (loups, poison, vote, tir de La Tour, chagrin d'amour). |
+| L'Étoile : révélation | Révèle à tous, loups compris, le rôle exact d'un joueur vivant autre qu'elle (événement public `roleRevealed`). Peut s'abstenir ; minuteur expiré : rien. Le rôle révélé reste visible de tous. |
+| L'Étoile : ordre et issue | Avec La Tour, l'ordre dans la file est l'ordre des morts. Elle agit même si l'issue de la partie est déjà jouée. |
+| Effectif maximal et camp | 1 pour Le Monde, La Justice et L'Étoile ; tous trois du camp village. |
+| Compositions par défaut | Le Monde, La Justice et L'Étoile sont disponibles (`createGameWithRoles`) mais absents des compositions par défaut. |
 
 ## Ajouter un arcane
 
 1. Ajouter son identifiant à `RoleId` et son entrée dans `ROLES` (`registry.ts`).
 2. Écrire son gestionnaire dans `handlers.ts` : `night` s'il agit la nuit, `onDeath` s'il agit
-   en mourant, `initialState` s'il a des ressources à suivre.
+   en mourant, `onAttacked` s'il résiste, `initialState` s'il a des ressources à suivre, `onSetup` s'il agit à la création de la partie,
+   `onWitness` s'il réagit à une mort réelle.
 3. Ajouter sa description FR et EN dans `i18n.ts`.
 4. Écrire ses tests, en particulier ses combinaisons avec les autres rôles.
 
+- `onAttacked(state, target, hit)` : résistance passive. Appelé quand un coup (`hit` : `cause`
+  et `source`, le rôle agresseur ou `null` pour le vote) devrait tuer `target`. Renvoie le nouvel
+  état si le coup est encaissé (le gestionnaire pose lui-même ses événements privés, p. ex.
+  `attackSurvived`), `null` sinon. Le chagrin d'amour n'y passe jamais.
+- `onSetup(state, player)` : appelé à la création de la partie, avant la nuit 1, pour chaque joueur
+  qui porte le rôle. Renvoie le nouvel
+  état (le gestionnaire pose lui-même ses événements privés, p. ex. `composition`).
+- `onWitness(state, witness, death)` : appelé pour chaque vivant témoin d'une mort réelle ; `death`
+  est un `DeathReport` (`player`, `role`, `cause`, `votes`). `votes` porte les bulletins du village
+  si la cause est le vote, `null` sinon. Renvoie le nouvel état (p. ex. `verdict`).
+- `view.ts` dérive la visibilité du rôle des événements `roleRevealed` visibles : un rôle révélé
+  publiquement (L'Étoile) devient visible de tous sans toucher au moteur.
+- `ctx.protections` : dans `night.resolve`, ajouter un joueur à la liste le met à l'abri des
+  attaques de la nuit ; l'aube écarte les coups qui le visent.
+
 `engine.ts` ne doit pas changer. S'il le faut, c'est que le moteur manque d'un point
-d'extension : à discuter avant d'écrire le `if`.
+d'extension : à discuter avant d'écrire le `if`. Les lots précédents ont justement ajouté des
+extensions génériques, réutilisables sans que le moteur nomme un rôle : `strike` (porte les coups
+et consulte `onAttacked`), `protections` (`NightPhase.protections`, lu de façon tolérante dans
+un instantané plus ancien), et, pour VIII, XVII et XXI, les crochets `onSetup` et `onWitness`
+ainsi que la lecture des événements `roleRevealed` par `view.ts`.
 
 ## Le salon et le serveur
 

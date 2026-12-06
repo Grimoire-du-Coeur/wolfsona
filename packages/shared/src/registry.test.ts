@@ -6,8 +6,8 @@ import { ROLES, ROLE_IDS } from './registry.js';
 import { pick, pickIndex, shuffle } from './rng.js';
 
 describe('ROLES', () => {
-  it('contient les 7 rôles de base', () => {
-    expect(ROLE_IDS).toHaveLength(7);
+  it('contient les 13 rôles', () => {
+    expect(ROLE_IDS).toHaveLength(13);
   });
 
   it("porte l'identifiant de sa clé et un arcane unique", () => {
@@ -21,11 +21,17 @@ describe('ROLES', () => {
     expect(priorities).toEqual({
       FOOL: undefined,
       PRIESTESS: 50,
+      EMPRESS: 20,
+      CHARIOT: undefined,
+      STRENGTH: undefined,
       LOVERS: 10,
       HERMIT: 40,
       DEATH: 70,
       TOWER: undefined,
       MOON: 30,
+      JUSTICE: undefined,
+      STAR: undefined,
+      WORLD: undefined,
     });
   });
 
@@ -45,6 +51,43 @@ describe('ROLES', () => {
       expect(HANDLERS[id].night !== undefined, id).toBe(ROLES[id].nightPriority !== undefined);
     }
     expect(HANDLERS.TOWER.onDeath).toBeDefined();
+  });
+
+  it("range L'Impératrice, Le Chariot et La Force dans le village, un exemplaire au plus", () => {
+    for (const id of ['EMPRESS', 'CHARIOT', 'STRENGTH'] as const) {
+      expect(ROLES[id].camp, id).toBe('village');
+      expect(ROLES[id].maxCount, id).toBe(1);
+      expect(ROLES[id].knowsAllies, id).toBe(false);
+    }
+  });
+
+  it("donne à L'Impératrice une action de nuit, et une résistance innée au Chariot et à La Force", () => {
+    expect(HANDLERS.EMPRESS.night).toBeDefined();
+    expect(HANDLERS.EMPRESS.onAttacked).toBeUndefined();
+    for (const id of ['CHARIOT', 'STRENGTH'] as const) {
+      expect(HANDLERS[id].onAttacked, id).toBeTypeOf('function');
+      expect(HANDLERS[id].night, id).toBeUndefined();
+      expect(ROLES[id].nightPriority, id).toBeUndefined();
+    }
+  });
+
+  it("range La Justice, L'Étoile et Le Monde dans le village, un exemplaire au plus", () => {
+    for (const id of ['JUSTICE', 'STAR', 'WORLD'] as const) {
+      expect(ROLES[id].camp, id).toBe('village');
+      expect(ROLES[id].maxCount, id).toBe(1);
+      expect(ROLES[id].nightPriority, id).toBeUndefined();
+      expect(ROLES[id].knowsAllies, id).toBe(false);
+    }
+    expect(HANDLERS.WORLD.onSetup).toBeTypeOf('function');
+    expect(HANDLERS.JUSTICE.onWitness).toBeTypeOf('function');
+    expect(HANDLERS.STAR.onDeath).toBeDefined();
+  });
+
+  it('a un texte FR et EN pour les trois nouveaux rôles', () => {
+    for (const key of ['role.empress', 'role.chariot', 'role.strength']) {
+      expect(ROLE_TEXTS.fr[key], `${key} FR`).toBeTruthy();
+      expect(ROLE_TEXTS.en[key], `${key} EN`).toBeTruthy();
+    }
   });
 
   it('a une description en français et en anglais pour chaque rôle', () => {
