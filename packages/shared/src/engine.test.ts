@@ -631,3 +631,509 @@ describe('viewFor — ce que le serveur a le droit d’envoyer', () => {
     expect(viewFor(start(FULL), 'ghost')).toBeNull();
   });
 });
+
+// ── L'Impératrice, Le Chariot, La Force ───────────────────────────────────────
+
+/** Une table dédiée aux protections et résistances : les trois arcanes, La Mort, La Tour, deux loups. */
+const GUARDED: Record<PlayerId, RoleId> = {
+  wolf1: 'MOON',
+  wolf2: 'MOON',
+  empress: 'EMPRESS',
+  witch: 'DEATH',
+  hunter: 'TOWER',
+  cupid: 'LOVERS',
+  chariot: 'CHARIOT',
+  force: 'STRENGTH',
+  fool: 'FOOL',
+  fool2: 'FOOL',
+};
+
+interface NightPlan {
+  /** `null` : l'Impératrice agit mais ne protège personne. Absent : elle laisse filer son minuteur. */
+  readonly protect?: PlayerId | null;
+  readonly eat?: PlayerId;
+  readonly poison?: PlayerId;
+  readonly save?: boolean;
+}
+
+/** Joue une nuit entière selon le plan, et s'arrête au premier état qui n'est plus la nuit. */
+function runNight(state: GameState, plan: NightPlan = {}): GameState {
+  let s = state;
+  if (plan.protect !== undefined) {
+    const targets = plan.protect === null ? [] : [plan.protect];
+    s = act(skipTo(s, 'EMPRESS'), night('empress', targets));
+  }
+  if (plan.eat !== undefined) s = wolvesEat(s, plan.eat);
+  if (plan.poison !== undefined || plan.save === true) {
+    s = act(
+      skipTo(s, 'DEATH'),
+      night(
+        'witch',
+        plan.poison === undefined ? [] : [plan.poison],
+        plan.save === true ? ['save'] : [],
+      ),
+    );
+  }
+  return endNight(s);
+}
+
+/** Du jour (sans élimination) à la nuit suivante. */
+const nextNight = (state: GameState): GameState => act(state, timeout);
+
+const roleState = (s: GameState, id: PlayerId, key: string) => findPlayer(s, id)?.roleState[key];
+const survivals = (s: GameState) => events(s).filter((e) => e.kind === 'attackSurvived');
+const deaths = (s: GameState) => events(s).filter((e) => e.kind === 'death');
+
+/** Une nuit calme, puis le village élimine La Tour, qui est en attente de tirer. */
+const hunterLynched = (state: GameState): GameState => lynch(endNight(state), 'hunter');
+
+describe("L'Impératrice", () => {
+  it('agit entre Les Amoureux et La Lune', () => {
+    const s = start(GUARDED);
+    expect(s.phase.kind === 'night' && s.phase.order).toEqual([
+      'LOVERS',
+      'EMPRESS',
+      'MOON',
+      'DEATH',
+    ]);
+    const night2 = nextNight(endNight(s));
+    expect(night2.phase.kind === 'night' && night2.phase.order).toEqual([
+      'EMPRESS',
+      'MOON',
+      'DEATH',
+    ]);
+  });
+
+  it('sauve sa cible des loups ET du poison de La Mort la même nuit', () => {
+    const s = runNight(start(GUARDED), { protect: 'fool', eat: 'fool', poison: 'fool' });
+    expect(isAlive(s, 'fool')).toBe(true);
+    expect(deaths(s)).toEqual([]);
+    expect(s.phase.kind).toBe('day');
+    expect(roleState(s, 'witch', 'poisonUsed')).toBe(true);
+  });
+
+  it('ne protège que sa cible : un autre joueur attaqué meurt', () => {
+    const s = runNight(start(GUARDED), { protect: 'fool', eat: 'fool2' });
+    expect(isAlive(s, 'fool')).toBe(true);
+    expect(isAlive(s, 'fool2')).toBe(false);
+  });
+
+  it('peut se protéger elle-même', () => {
+    const s = runNight(start(GUARDED), { protect: 'empress', eat: 'empress' });
+    expect(isAlive(s, 'empress')).toBe(true);
+  });
+
+  it('ne reprotège pas le même joueur deux nuits de suite, mais le peut une nuit plus tard', () => {
+    let s = runNight(start(GUARDED), { protect: 'fool' });
+    expect(roleState(s, 'empress', 'lastProtected')).toBe('fool');
+    s = skipTo(nextNight(s), 'EMPRESS');
+    rejects(s, night('empress', ['fool']), 'INVALID_TARGET');
+    s = nextNight(runNight(s, { protect: 'fool2' }));
+    expect(roleState(s, 'empress', 'lastProtected')).toBe('fool2');
+    expect(apply(skipTo(s, 'EMPRESS'), night('empress', ['fool']), first).ok).toBe(true);
+  });
+
+  it('ne protège personne si son minuteur expire, et remet lastProtected à null', () => {
+    let s = runNight(start(GUARDED), { protect: 'fool2' });
+    s = runNight(nextNight(s), { eat: 'fool2' });
+    expect(isAlive(s, 'fool2')).toBe(false);
+    expect(roleState(s, 'empress', 'lastProtected')).toBeNull();
+  });
+
+  it('peut reprotéger après une nuit passée sans rien choisir', () => {
+    let s = runNight(start(GUARDED), { protect: 'fool' });
+    s = runNight(nextNight(s)); // minuteur expiré
+    s = skipTo(nextNight(s), 'EMPRESS');
+    expect(apply(s, night('empress', ['fool']), first).ok).toBe(true);
+  });
+
+  it('accepte de ne viser personne', () => {
+    const s = runNight(start(GUARDED), { protect: null, eat: 'fool' });
+    expect(roleState(s, 'empress', 'lastProtected')).toBeNull();
+    expect(isAlive(s, 'fool')).toBe(false);
+  });
+
+  it('refuse un mort, un inconnu, deux cibles ou une option inconnue', () => {
+    let s = runNight(start(GUARDED), { eat: 'fool' });
+    s = skipTo(nextNight(s), 'EMPRESS');
+    rejects(s, night('empress', ['fool']), 'INVALID_TARGET');
+    rejects(s, night('empress', ['ghost']), 'INVALID_TARGET');
+    rejects(s, night('empress', ['fool2', 'hunter']), 'INVALID_TARGET');
+    rejects(s, night('empress', ['fool2'], ['bless']), 'INVALID_CHOICE');
+    rejects(s, night('wolf1', ['fool2']), 'NOT_YOUR_TURN');
+  });
+
+  it('ne couvre pas le vote du village', () => {
+    const s = lynch(runNight(start(GUARDED), { protect: 'fool' }), 'fool');
+    expect(isAlive(s, 'fool')).toBe(false);
+    expect(deaths(s)).toContainEqual({
+      kind: 'death',
+      player: 'fool',
+      role: 'FOOL',
+      cause: 'vote',
+    });
+  });
+
+  it('ne couvre pas le tir de La Tour', () => {
+    let s = runNight(start(GUARDED), { protect: 'fool', eat: 'hunter' });
+    expect(s.phase.kind).toBe('deathTriggers');
+    s = act(s, shoot('hunter', ['fool']));
+    expect(isAlive(s, 'fool')).toBe(false);
+    expect(deaths(s)).toContainEqual({
+      kind: 'death',
+      player: 'fool',
+      role: 'FOOL',
+      cause: 'ability',
+    });
+  });
+
+  it("ne couvre pas le chagrin d'amour", () => {
+    let s = act(start(GUARDED), night('cupid', ['fool', 'fool2']));
+    s = runNight(s, { protect: 'fool2', eat: 'fool' });
+    expect(isAlive(s, 'fool')).toBe(false);
+    expect(isAlive(s, 'fool2')).toBe(false);
+    expect(deaths(s)).toContainEqual({
+      kind: 'death',
+      player: 'fool2',
+      role: 'FOOL',
+      cause: 'grief',
+    });
+  });
+
+  it('laisse La Mort voir la victime des loups, et gaspiller sa potion de vie', () => {
+    let s = act(skipTo(start(GUARDED), 'EMPRESS'), night('empress', ['fool']));
+    s = skipTo(wolvesEat(s, 'fool'), 'DEATH');
+    expect(viewFor(s, 'witch')?.attacks).toEqual(['fool']);
+    s = act(s, night('witch', [], ['save']));
+    expect(isAlive(s, 'fool')).toBe(true);
+    expect(roleState(s, 'witch', 'healUsed')).toBe(true);
+    s = skipTo(wolvesEat(nextNight(s), 'fool'), 'DEATH');
+    rejects(s, night('witch', [], ['save']), 'ABILITY_SPENT');
+  });
+});
+
+describe('Le Chariot', () => {
+  it('survit une fois aux loups, puis meurt à l’attaque suivante', () => {
+    let s = runNight(start(GUARDED), { eat: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(true);
+    expect(survivals(s)).toEqual([{ kind: 'attackSurvived', player: 'chariot' }]);
+    expect(deaths(s)).toEqual([]);
+    expect(s.phase.kind).toBe('day');
+    s = runNight(nextNight(s), { eat: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(false);
+  });
+
+  it('survit une fois au poison, puis meurt à l’attaque suivante', () => {
+    let s = runNight(start(GUARDED), { poison: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(true);
+    s = runNight(nextNight(s), { eat: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(false);
+  });
+
+  it('survit une fois au tir de La Tour, puis meurt à l’attaque suivante', () => {
+    let s = act(hunterLynched(start(GUARDED)), shoot('hunter', ['chariot']));
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(true);
+    expect(s.phase.kind).toBe('night');
+    s = runNight(s, { eat: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(false);
+    expect(deaths(s)).toContainEqual({
+      kind: 'death',
+      player: 'chariot',
+      role: 'CHARIOT',
+      cause: 'night',
+    });
+  });
+
+  it('encaisse la première attaque (loups) quand loups et poison tombent la même nuit, la seconde le tue', () => {
+    const s = runNight(start(GUARDED), { eat: 'chariot', poison: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(false);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(true);
+    expect(survivals(s)).toHaveLength(1);
+    expect(deaths(s)).toHaveLength(1);
+  });
+
+  it('meurt au vote du village sans consommer son bouclier', () => {
+    const s = lynch(endNight(start(GUARDED)), 'chariot');
+    expect(isAlive(s, 'chariot')).toBe(false);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(false);
+    expect(survivals(s)).toEqual([]);
+  });
+
+  it('meurt de chagrin si son amoureux meurt, sans consommer son bouclier', () => {
+    let s = act(start(GUARDED), night('cupid', ['chariot', 'fool']));
+    s = runNight(s, { eat: 'fool' });
+    expect(isAlive(s, 'chariot')).toBe(false);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(false);
+    expect(deaths(s)).toContainEqual({
+      kind: 'death',
+      player: 'chariot',
+      role: 'CHARIOT',
+      cause: 'grief',
+    });
+  });
+
+  it('en survivant, ne déclenche rien : son amoureux La Tour vit et ne tire pas', () => {
+    let s = act(start(GUARDED), night('cupid', ['chariot', 'hunter']));
+    s = runNight(s, { eat: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(isAlive(s, 'hunter')).toBe(true);
+    expect(deaths(s)).toEqual([]);
+    expect(s.phase.kind).toBe('day');
+  });
+
+  it('en survivant au tir de La Tour, épargne son amoureux', () => {
+    let s = act(start(GUARDED), night('cupid', ['chariot', 'fool']));
+    s = act(hunterLynched(s), shoot('hunter', ['chariot']));
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(isAlive(s, 'fool')).toBe(true);
+    expect(deaths(s)).toEqual([{ kind: 'death', player: 'hunter', role: 'TOWER', cause: 'vote' }]);
+    expect(s.phase.kind).toBe('night');
+  });
+
+  it('ne consomme pas son bouclier s’il est protégé par L’Impératrice', () => {
+    const s = runNight(start(GUARDED), { protect: 'chariot', eat: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(false);
+    expect(survivals(s)).toEqual([]);
+  });
+
+  it('ne consomme pas son bouclier s’il est sauvé par La Mort', () => {
+    const s = runNight(start(GUARDED), { eat: 'chariot', save: true });
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(false);
+    expect(survivals(s)).toEqual([]);
+  });
+});
+
+describe('La Force', () => {
+  it('survit une fois aux loups, puis meurt à leur deuxième attaque', () => {
+    let s = runNight(start(GUARDED), { eat: 'force' });
+    expect(isAlive(s, 'force')).toBe(true);
+    expect(roleState(s, 'force', 'resisted')).toBe(true);
+    expect(deaths(s)).toEqual([]);
+    s = runNight(nextNight(s), { eat: 'force' });
+    expect(isAlive(s, 'force')).toBe(false);
+  });
+
+  it('meurt au poison sans consommer sa résistance', () => {
+    const s = runNight(start(GUARDED), { poison: 'force' });
+    expect(isAlive(s, 'force')).toBe(false);
+    expect(roleState(s, 'force', 'resisted')).toBe(false);
+    expect(survivals(s)).toEqual([]);
+  });
+
+  it('meurt au tir de La Tour sans consommer sa résistance', () => {
+    const s = act(hunterLynched(start(GUARDED)), shoot('hunter', ['force']));
+    expect(isAlive(s, 'force')).toBe(false);
+    expect(roleState(s, 'force', 'resisted')).toBe(false);
+  });
+
+  it('meurt au vote sans consommer sa résistance', () => {
+    const s = lynch(endNight(start(GUARDED)), 'force');
+    expect(isAlive(s, 'force')).toBe(false);
+    expect(roleState(s, 'force', 'resisted')).toBe(false);
+  });
+
+  it('résiste aux loups mais meurt du poison la même nuit, résistance consommée', () => {
+    const s = runNight(start(GUARDED), { eat: 'force', poison: 'force' });
+    expect(isAlive(s, 'force')).toBe(false);
+    expect(roleState(s, 'force', 'resisted')).toBe(true);
+    expect(survivals(s)).toHaveLength(1);
+    expect(deaths(s)).toHaveLength(1);
+  });
+
+  it('garde sa résistance si La Mort la sauve', () => {
+    const s = runNight(start(GUARDED), { eat: 'force', save: true });
+    expect(isAlive(s, 'force')).toBe(true);
+    expect(roleState(s, 'force', 'resisted')).toBe(false);
+  });
+
+  it('garde sa résistance si L’Impératrice la protège', () => {
+    const s = runNight(start(GUARDED), { protect: 'force', eat: 'force' });
+    expect(isAlive(s, 'force')).toBe(true);
+    expect(roleState(s, 'force', 'resisted')).toBe(false);
+  });
+
+  it('épargne son amoureux quand elle résiste', () => {
+    let s = act(start(GUARDED), night('cupid', ['force', 'fool']));
+    s = runNight(s, { eat: 'force' });
+    expect(isAlive(s, 'force')).toBe(true);
+    expect(isAlive(s, 'fool')).toBe(true);
+    expect(deaths(s)).toEqual([]);
+  });
+});
+
+describe('Interactions des protections et résistances', () => {
+  it('protection et sauvetage sur la même victime ne consomment aucun bouclier', () => {
+    const s = runNight(start(GUARDED), { protect: 'chariot', eat: 'chariot', save: true });
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(false);
+    expect(roleState(s, 'witch', 'healUsed')).toBe(true);
+  });
+
+  it('Le Chariot encaisse les loups tandis que La Force, empoisonnée, meurt', () => {
+    const s = runNight(start(GUARDED), { eat: 'chariot', poison: 'force' });
+    expect(isAlive(s, 'chariot')).toBe(true);
+    expect(isAlive(s, 'force')).toBe(false);
+    expect(roleState(s, 'force', 'resisted')).toBe(false);
+  });
+
+  it('protégée par L’Impératrice, La Force échappe aux loups ET au poison sans rien perdre', () => {
+    const s = runNight(start(GUARDED), { protect: 'force', eat: 'force', poison: 'force' });
+    expect(isAlive(s, 'force')).toBe(true);
+    expect(roleState(s, 'force', 'resisted')).toBe(false);
+  });
+
+  it('un Chariot qui a encaissé est ensuite vulnérable même si la nuit suivante l’Impératrice agit ailleurs', () => {
+    let s = runNight(start(GUARDED), { eat: 'chariot' });
+    s = runNight(nextNight(s), { protect: 'fool', eat: 'chariot' });
+    expect(isAlive(s, 'chariot')).toBe(false);
+  });
+
+  it('égalité entre deux loups : un seul coup est porté, tiré au sort', () => {
+    let s = skipTo(start(GUARDED), 'MOON');
+    s = act(s, night('wolf1', ['chariot']));
+    s = act(s, night('wolf2', ['force']), () => 0.99);
+    s = endNight(s);
+    expect(roleState(s, 'force', 'resisted')).toBe(true);
+    expect(roleState(s, 'chariot', 'shieldUsed')).toBe(false);
+    expect(survivals(s)).toHaveLength(1);
+  });
+
+  it('aucun vote des loups : personne n’est touché', () => {
+    const s = endNight(start(GUARDED));
+    expect(s.players.every((p) => p.alive)).toBe(true);
+    expect(survivals(s)).toEqual([]);
+    expect(events(s)).toContainEqual({ kind: 'wolvesChoice', target: null });
+  });
+
+  it('vérifie la victoire après une aube sans mort : la partie continue, puis les loups gagnent', () => {
+    let s = start({ wolf: 'MOON', force: 'STRENGTH', a: 'FOOL' });
+    s = endNight(act(s, night('wolf', ['force'])));
+    expect(winner(s)).toBeNull();
+    expect(s.phase.kind).toBe('day');
+    s = lynch(s, 'a');
+    expect(winner(s)).toBeNull();
+    s = act(s, night('wolf', ['force']));
+    expect(winner(s)).toBe('wolves');
+  });
+
+  it('vérifie la victoire du village après une attaque encaissée', () => {
+    let s = start({ wolf: 'MOON', chariot: 'CHARIOT', a: 'FOOL' });
+    s = endNight(act(s, night('wolf', ['chariot'])));
+    expect(winner(s)).toBeNull();
+    s = lynch(s, 'wolf');
+    expect(winner(s)).toBe('village');
+  });
+});
+
+describe('viewFor — protections et résistances', () => {
+  it('ne contient aucun champ protections, ni vivant ni mort', () => {
+    let s = act(skipTo(start(GUARDED), 'EMPRESS'), night('empress', ['fool']));
+    expect(step(s)).toBe('MOON');
+    for (const p of s.players) {
+      const view = viewFor(s, p.id);
+      expect(Object.keys(view ?? {})).not.toContain('protections');
+      expect(JSON.stringify(view)).not.toContain('protections');
+    }
+    s = endNight(s);
+    for (const p of s.players)
+      expect(JSON.stringify(viewFor(s, p.id))).not.toContain('protections');
+  });
+
+  it('ne montre lastProtected que dans le roleState de L’Impératrice', () => {
+    const s = act(skipTo(start(GUARDED), 'EMPRESS'), night('empress', ['fool']));
+    for (const p of s.players) {
+      const json = JSON.stringify(viewFor(s, p.id));
+      expect(json.includes('lastProtected'), p.id).toBe(p.id === 'empress');
+    }
+    expect(viewFor(s, 'empress')?.you.roleState).toEqual({ lastProtected: 'fool' });
+  });
+
+  it('montre l’attackSurvived du Chariot à lui seul', () => {
+    const s = runNight(start(GUARDED), { eat: 'chariot' });
+    for (const p of s.players) {
+      const seen = viewFor(s, p.id)?.events.filter((e) => e.kind === 'attackSurvived');
+      expect(seen, p.id).toEqual(
+        p.id === 'chariot' ? [{ kind: 'attackSurvived', player: 'chariot' }] : [],
+      );
+    }
+  });
+
+  it('montre l’attackSurvived de La Force à elle et aux loups vivants seulement', () => {
+    const s = runNight(start(GUARDED), { eat: 'force' });
+    const witnesses = s.players
+      .filter((p) => viewFor(s, p.id)?.events.some((e) => e.kind === 'attackSurvived'))
+      .map((p) => p.id);
+    expect(witnesses).toEqual(['wolf1', 'wolf2', 'force']);
+  });
+
+  it('ne montre pas l’attackSurvived de La Force à un loup déjà mort', () => {
+    let t = start({ ...GUARDED, wolf3: 'MOON' });
+    t = lynch(endNight(t), 'wolf3');
+    t = runNight(t, { eat: 'force' });
+    expect(viewFor(t, 'wolf3')?.events.some((e) => e.kind === 'attackSurvived')).toBe(false);
+    expect(viewFor(t, 'wolf1')?.events.some((e) => e.kind === 'attackSurvived')).toBe(true);
+  });
+
+  it('rend identique pour un villageois l’aube sans mort, quelle que soit la cause de la survie', () => {
+    const scenarios: GameState[] = [
+      runNight(start(GUARDED), { eat: 'fool2', save: true }),
+      runNight(start(GUARDED), { protect: 'fool2', eat: 'fool2' }),
+      runNight(start(GUARDED), { eat: 'chariot' }),
+      runNight(start(GUARDED), { eat: 'force' }),
+    ];
+    const [reference, ...others] = scenarios.map((s) => viewFor(s, 'fool'));
+    expect(reference?.phase).toBe('day');
+    expect(reference?.events.some((e) => e.kind === 'death' || e.kind === 'attackSurvived')).toBe(
+      false,
+    );
+    for (const view of others) expect(view).toEqual(reference);
+  });
+
+  it('ne révèle pas le rôle d’un survivant aux autres', () => {
+    for (const survivor of ['fool2', 'chariot', 'force']) {
+      const plan: NightPlan =
+        survivor === 'fool2' ? { protect: 'fool2', eat: 'fool2' } : { eat: survivor };
+      const s = runNight(start(GUARDED), plan);
+      expect(isAlive(s, survivor)).toBe(true);
+      expect(viewFor(s, 'fool')?.players.find((p) => p.id === survivor)?.role).toBeNull();
+      expect(viewFor(s, 'hunter')?.players.find((p) => p.id === survivor)?.role).toBeNull();
+    }
+  });
+});
+
+describe('pureté avec L’Impératrice, Le Chariot et La Force', () => {
+  function deepFreeze<T>(value: T): T {
+    if (typeof value === 'object' && value !== null) {
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+
+  it('apply ne mute jamais l’état reçu sur une nuit utilisant les trois rôles', () => {
+    const frozenAct = (state: GameState, action: Action) => deepFreeze(act(state, action));
+    let s = deepFreeze(start(GUARDED));
+    const history: { before: unknown; state: GameState }[] = [];
+    const play = (action: Action) => {
+      history.push({ before: JSON.parse(JSON.stringify(s)) as unknown, state: s });
+      s = frozenAct(s, action);
+    };
+    play(night('cupid', ['chariot', 'force']));
+    play(night('empress', ['fool']));
+    play(night('wolf1', ['chariot']));
+    play(night('wolf2', ['chariot']));
+    play(night('witch', ['force'], []));
+    expect(s.phase.kind).toBe('day');
+    for (const p of s.players.filter((pl) => pl.alive)) {
+      play(vote(p.id, p.id === 'fool2' ? null : 'fool2'));
+    }
+    expect(s.phase.kind).toBe('night');
+    play(timeout);
+    for (const { before, state } of history) expect(state).toEqual(before);
+  });
+});

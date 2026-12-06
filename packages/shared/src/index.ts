@@ -10,7 +10,13 @@ export {
 } from './compositions.js';
 export { ROLE_TEXTS, type Locale } from './i18n.js';
 export { pick, pickIndex, shuffle, type Rng } from './rng.js';
-export { HANDLERS, type DeathHandler, type NightHandler, type RoleHandler } from './handlers.js';
+export {
+  HANDLERS,
+  type DeathHandler,
+  type NightContext,
+  type NightHandler,
+  type RoleHandler,
+} from './handlers.js';
 export {
   apply,
   checkVictory,
@@ -27,6 +33,7 @@ export type {
   ErrorCode,
   GameEvent,
   GameState,
+  Hit,
   LoggedEvent,
   NightChoice,
   Phase,

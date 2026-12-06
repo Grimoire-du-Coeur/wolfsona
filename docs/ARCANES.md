@@ -8,7 +8,7 @@ ce qui est pris, ce qui est libre, et la règle du jeu derrière chaque carte.
 
 ---
 
-## Les 7 arcanes attribués
+## Les 10 arcanes attribués
 
 ### 0 — Le Mat · *Villageois* · Village
 
@@ -20,16 +20,42 @@ Sa seule arme est sa parole pendant le débat — et c'est le rôle le plus diff
 Chaque nuit, découvre le camp d'un joueur. La Papesse est le savoir caché : elle sait, mais
 parler la désigne aux loups. Sa vraie difficulté n'est pas de trouver, c'est de faire croire.
 
+### III — L'Impératrice · *Salvateur* · Village
+
+Chaque nuit, protège un joueur vivant, elle-même comprise : toute attaque de la nuit contre lui
+(les loups ou le poison de La Mort) est annulée à l'aube. Jamais le même joueur deux nuits de
+suite ; une nuit sans protection remet cette interdiction à zéro. Elle ne couvre ni le vote, ni le
+tir de La Tour, ni le chagrin d'amour. La Mort voit quand même la victime des loups et peut
+gaspiller sa potion ; personne n'apprend si la protection a servi. L'Impératrice est la mère qui
+abrite, mais qui ne peut couver toujours le même.
+*Casse en dessous de 8 joueurs : un loup seul peut être bloqué indéfiniment, avec La Mort.*
+
 ### VI — Les Amoureux · *Cupidon* · Village
 
 La première nuit, lie deux joueurs. Ils se découvrent mutuellement et meurent ensemble. Si
 l'amour traverse les camps, le couple gagne seul contre tous : c'est la seule victoire
 **solitaire** du jeu de base.
 
+### VII — Le Chariot · *Chariot* · Village
+
+Passif : encaisse la première attaque d'un pouvoir (les loups, le poison de La Mort, le tir de
+La Tour) qui l'aurait tué. Le vote du village n'est pas une attaque (sa survie publique serait
+une certitude, contraire au critère « nourrir le débat »), le chagrin d'amour non plus. Loups et
+poison la même nuit : la première attaque est encaissée, la seconde tue. Seul le Chariot le sait.
+Le Chariot est l'élan et l'armure : rien ne l'arrête la première fois.
+*Casse en dessous de 8 joueurs : une nuit perdue pour les loups pèse trop lourd.*
+
 ### IX — L'Ermite · *Petite Fille* · Village
 
 Peut entrouvrir les yeux pendant le tour des loups et en apercevoir un. L'Ermite observe à
 l'écart et paie ce savoir : s'il est repéré, les loups peuvent le dévorer en priorité.
+
+### XI — La Force · *Force* · Village
+
+Passive : survit une seule fois à une attaque du camp des loups. Les loups vivants apprennent que
+leur proie a résisté. Elle meurt au poison, au tir de La Tour et au vote. La Force est la femme
+qui dompte le fauve : les loups seuls, et la bête s'en souvient.
+*Casse en dessous de 8 joueurs : une nuit perdue pour les loups pèse trop lourd.*
 
 ### XIII — La Mort · *Sorcière* · Village
 
@@ -47,6 +73,21 @@ emporte ce qui l'entoure. Le seul rôle dont le pouvoir ne sert qu'une fois mort
 Chaque nuit, les loups se concertent et dévorent une victime. Ils se connaissent entre eux.
 La Lune est l'arcane de l'illusion et du mensonge : rien n'y est ce qu'il paraît.
 
+### Chariot ou Force ?
+
+Deux résistances passives, deux logiques : l'une encaisse tout pouvoir mais en silence, l'autre
+ne dompte que les loups et se fait remarquer.
+
+| | VII — Le Chariot | XI — La Force |
+|---|---|---|
+| Sources bloquées | Première attaque d'un pouvoir : loups, poison, tir de La Tour | Attaque du camp des loups, une fois |
+| Qui le sait | Lui seul | Lui et les loups vivants |
+| Vote du village | Meurt | Meurt |
+| Chagrin d'amour | Meurt | Meurt |
+| Utilisations | 1 (la première attaque, quelle que soit sa source) | 1 (la première attaque des loups) |
+
+> Ne pas cumuler les deux avec L'Impératrice en dessous de 10 joueurs.
+
 ---
 
 ## Ordre de résolution de la nuit
@@ -57,6 +98,7 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 | Priorité | Arcane | Action |
 |---:|---|---|
 | 10 | VI — Les Amoureux | Lie deux joueurs *(première nuit uniquement)* |
+| 20 | III — L'Impératrice | Protège un joueur pour la nuit |
 | 30 | XVIII — La Lune | Les loups désignent une victime |
 | 40 | IX — L'Ermite | Observe le tour des loups |
 | 50 | II — La Papesse | Sonde un joueur |
@@ -64,23 +106,22 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 
 > La Mort agit en dernier : son pouvoir n'a de sens qu'une fois la victime des loups connue.
 > La Tour n'apparaît pas ici — elle se déclenche à la mort, pas pendant la nuit.
+> Le Chariot et La Force n'y figurent pas : leur résistance est passive, appliquée à l'aube ou au
+> moment du tir.
 
 ---
 
-## Les 15 arcanes encore libres
+## Les 12 arcanes encore libres
 
 Rien n'est figé. Les pistes ci-dessous sont des amorces, pas des décisions.
 
 | Arcane | Piste |
 |---|---|
 | I — Le Bateleur | Illusionniste : fait apparaître un joueur sous un faux camp |
-| III — L'Impératrice | Protectrice : sauve un joueur chaque nuit, jamais deux fois de suite |
 | IV — L'Empereur | Son vote compte double, mais son rôle est public |
 | V — Le Pape | Convertit un joueur à son camp, une fois dans la partie |
-| VII — Le Chariot | Immunisé à la première attaque qu'il subit |
 | VIII — La Justice | Apprend, à la mort d'un joueur, si le village a eu raison |
 | X — La Roue de Fortune | Son pouvoir change chaque nuit, tiré au sort |
-| XI — La Force | Survit à une attaque de loup, une seule fois |
 | XII — Le Pendu | Gagne uniquement s'il est éliminé par le vote du village |
 | XIV — Tempérance | Peut annuler un vote du jour |
 | XV — Le Diable | Loup solitaire : gagne seul, les loups l'ignorent |
