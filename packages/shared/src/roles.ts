@@ -27,6 +27,8 @@ export interface RoleDefinition {
   readonly maxCount: number | null;
   /** Absent si le rôle n'agit pas la nuit (ex. le Villageois). */
   readonly nightPriority?: NightPriority;
+  /** N'agit que la première nuit (ex. Les Amoureux). */
+  readonly firstNightOnly?: boolean;
   /** Les loups se reconnaissent entre eux ; la plupart des rôles non. */
   readonly knowsAllies: boolean;
   /** Clé i18n de la description montrée au joueur. */
