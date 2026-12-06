@@ -37,3 +37,8 @@ logs/
 Thumbs.db
 desktop.ini
 *~
+
+# Cloudflare Workers
+.wrangler/
+dist-worker/
+.dev.vars

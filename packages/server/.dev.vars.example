@@ -1,0 +1,9 @@
+# Copier en .dev.vars pour `npm run dev:worker --workspace @wolfsona/server` (local, sans compte).
+# Ne JAMAIS commiter .dev.vars (ignoré par git). Ces valeurs remplacent celles de [vars] dans
+# wrangler.toml. Les durées de phase (NIGHT_STEP_SECONDS, DAY_SECONDS, DEATH_ACTION_SECONDS)
+# se règlent de la même façon si besoin ; PORT n'a pas de sens sur Cloudflare.
+NODE_ENV=development
+CORS_ORIGINS=http://localhost:5173
+# Valeur de développement, sans valeur secrète. En production, le vrai secret passe par
+# `npx wrangler secret put SESSION_SECRET` (voir wrangler.toml et docs/DEPLOY.md).
+SESSION_SECRET=dev-only-secret-never-use-in-production-0000
