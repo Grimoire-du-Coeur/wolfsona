@@ -222,7 +222,19 @@ export class RoomHost {
           !this.openConnections.has(connId) &&
           this.openConnections.size >= this.ports.config.maxConnectionsPerRoom
         ) {
-          this.refuse(connId, 'ROOM_FULL');
+          // Au plafond, seules les connexions identifiées sont protégées : on ferme la plus
+          // ancienne qui ne l'est pas (ordre d'insertion du Set). Pas de délai d'identification :
+          // une alarme par connexion coûterait une écriture facturée et empêcherait l'hibernation.
+          // Après une hibernation, `reconcile` rend l'ordre quelconque : acceptable, une anonyme
+          // qui a survécu à une hibernation est forcément ancienne.
+          const victim = this.oldestAnonymous();
+          if (victim === undefined) {
+            this.refuse(connId, 'ROOM_FULL');
+          } else {
+            this.openConnections.delete(victim);
+            this.refuse(victim, 'NOT_AUTHENTICATED');
+            this.openConnections.add(connId);
+          }
         } else {
           this.openConnections.add(connId);
         }
@@ -467,6 +479,14 @@ export class RoomHost {
 
   private connectionOf(playerId: PlayerId): string | undefined {
     for (const [connId, id] of this.byConnection) if (id === playerId) return connId;
+    return undefined;
+  }
+
+  /** La plus ancienne connexion ouverte qui ne s'est pas identifiée (absente de `byConnection`). */
+  private oldestAnonymous(): string | undefined {
+    for (const connId of this.openConnections) {
+      if (!this.byConnection.has(connId)) return connId;
+    }
     return undefined;
   }
 

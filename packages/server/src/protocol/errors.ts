@@ -41,7 +41,8 @@ export type ProtocolErrorCode = ServerErrorCode | ErrorCode;
 export const SERVER_ERROR_DOCS: Readonly<Record<ServerErrorCode, string>> = {
   BAD_MESSAGE: 'Message illisible : JSON invalide, type inconnu, champ manquant ou mal typé.',
   MESSAGE_TOO_LARGE: 'Message brut plus grand que MAX_MESSAGE_BYTES.',
-  NOT_AUTHENTICATED: 'Message envoyé avant `join` ou `resume`.',
+  NOT_AUTHENTICATED:
+    'Message envoyé avant `join` ou `resume`. Aussi envoyé dans `closed` à une connexion non identifiée évincée quand le salon est plein.',
   ALREADY_AUTHENTICATED: '`join` ou `resume` envoyé sur une connexion déjà identifiée.',
   BAD_TOKEN: 'Jeton de reprise inconnu, expiré ou appartenant à une autre salle.',
   ROOM_NOT_FOUND: 'Aucune salle avec ce code.',

@@ -92,21 +92,72 @@ describe('identification', () => {
     expect(rig.host.state).toBeNull();
   });
 
-  it('plafond de connexions : au-delà, closed ROOM_FULL ; une place libérée se reprend', async () => {
+  it('plafond de connexions : la plus ancienne anonyme est évincée, jamais une identifiée', async () => {
     const rig = await Rig.started({ config: { maxConnectionsPerRoom: 3 } });
-    const clients = [rig.newClient(), rig.newClient(), rig.newClient(), rig.newClient()];
-    for (const c of clients.slice(0, 3)) await c.open();
-    await clients[3]?.open();
-    expect(clients[3]?.of('closed')).toEqual([{ type: 'closed', code: 'ROOM_FULL' }]);
-    expect(clients[3]?.closeCodes).toEqual([closeCodeFor('ROOM_FULL')]);
+    const [a, b, c, d, e] = [0, 1, 2, 3, 4].map(() => rig.newClient()) as [
+      Client,
+      Client,
+      Client,
+      Client,
+      Client,
+    ];
+    for (const client of [a, b, c]) await client.open();
+    // 4e connexion : admise, la plus ancienne anonyme (a) est fermée.
+    await d.join('Dora', 'r1');
+    expect(d.of('welcome')).toHaveLength(1);
+    expect(d.of('closed')).toEqual([]);
+    expect(a.of('closed')).toEqual([{ type: 'closed', code: 'NOT_AUTHENTICATED' }]);
+    expect(a.closeCodes).toEqual([closeCodeFor('NOT_AUTHENTICATED')]);
+    expect(b.of('closed')).toEqual([]);
+    expect(c.of('closed')).toEqual([]);
+    expect(rig.host.connectionCount).toBe(3);
+    // Le onClose qui suit la fermeture de la connexion évincée n'a aucun effet.
+    const before = rig.allMessages.length;
+    await a.drop();
+    expect(rig.host.connectionCount).toBe(3);
+    expect(rig.allMessages).toHaveLength(before);
+    expect(rig.host.state?.members.map((m) => m.name)).toEqual(['Dora']);
+    // Une identifiée n'est jamais évincée : b, c (anonymes) partent d'abord, dans l'ordre.
+    await e.open();
+    expect(b.of('closed')).toEqual([{ type: 'closed', code: 'NOT_AUTHENTICATED' }]);
+    expect(c.of('closed')).toEqual([]);
+    expect(d.of('closed')).toEqual([]);
+    await rig.newClient().open();
+    expect(c.of('closed')).toEqual([{ type: 'closed', code: 'NOT_AUTHENTICATED' }]);
+    expect(d.of('closed')).toEqual([]);
+    expect(rig.host.connectionCount).toBe(3);
+  });
+
+  it('plafond de connexions : toutes identifiées, la suivante reçoit closed ROOM_FULL', async () => {
+    const rig = await Rig.started({ config: { maxConnectionsPerRoom: 3 } });
+    const members = [rig.newClient(), rig.newClient(), rig.newClient()];
+    for (const [i, m] of members.entries()) await m.join(`Joueur${String(i)}`);
+    const late = rig.newClient();
+    await late.open();
+    expect(late.of('closed')).toEqual([{ type: 'closed', code: 'ROOM_FULL' }]);
+    expect(late.closeCodes).toEqual([closeCodeFor('ROOM_FULL')]);
+    for (const m of members) expect(m.of('closed')).toEqual([]);
     expect(rig.host.connectionCount).toBe(3);
     // Rouvrir la même connexion ne compte pas deux fois.
-    await rig.host.onOpen(clients[0]?.connId ?? '');
+    await rig.host.onOpen(members[0]?.connId ?? '');
     expect(rig.host.connectionCount).toBe(3);
-    await clients[0]?.drop();
+    // Une place libérée se reprend.
+    await members[0]?.drop();
     const retry = rig.newClient();
     await retry.join('Retry');
     expect(retry.of('welcome')).toHaveLength(1);
+  });
+
+  it('plafond de connexions : un join refusé laisse la connexion anonyme, donc évinçable', async () => {
+    const rig = await Rig.started({ config: { maxConnectionsPerRoom: 2 } });
+    const alice = rig.newClient();
+    await alice.join('Alice');
+    const clash = rig.newClient();
+    await clash.join('Alice'); // NAME_TAKEN : reste non identifiée
+    expect(clash.lastError).toBe('NAME_TAKEN');
+    await rig.newClient().open();
+    expect(clash.of('closed')).toEqual([{ type: 'closed', code: 'NOT_AUTHENTICATED' }]);
+    expect(alice.of('closed')).toEqual([]);
   });
 
   it('deux joueurs ne partagent jamais un identifiant (tirage identique rejoué)', async () => {
