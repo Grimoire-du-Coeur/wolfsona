@@ -53,13 +53,20 @@ plus récent.
    npx wrangler secret put SESSION_SECRET     # colle la valeur à l'invite
    ```
 
-4. **Régler `CORS_ORIGINS`** dans `packages/server/wrangler.toml`, section `[vars]` : les
-   origines exactes (schéma, hôte, port) autorisées à ouvrir une WebSocket, séparées par des
-   virgules. La valeur du dépôt (`https://wolfsona.pages.dev`) est un exemple à remplacer par
-   l'adresse réelle du client. En production, `*` est refusé et le Worker répond 500 si la
-   variable est invalide (la valeur fautive n'est jamais écrite dans les journaux, seulement son
-   nom). Les durées de phase (`NIGHT_STEP_SECONDS`, `DAY_SECONDS`, `DEATH_ACTION_SECONDS`) se
-   règlent au même endroit.
+4. **Régler `CORS_ORIGINS`** dans `packages/server/wrangler.toml`, section `[vars]`. Ces
+   origines exactes sont les seules autorisées à ouvrir une WebSocket **et à créer un salon**.
+   La valeur du dépôt (`https://client.invalid`) est volontairement inutilisable : tant qu'elle
+   reste, toute WebSocket et toute création de salon répond `403`. Marche à suivre :
+   1. déployer le client (hors périmètre, voir plus haut) et relever son origine exacte :
+      schéma, hôte et port éventuel, **sans chemin ni barre finale** (`https://jeu.example.org`) ;
+   2. la mettre dans `CORS_ORIGINS` ; plusieurs origines se séparent par des virgules (par exemple
+      le domaine et une adresse d'aperçu) ;
+   3. redéployer le Worker (étape 5) ;
+   4. vérifier (étape 6) : `201` avec l'en-tête `Origin`, `403` sans.
+
+   En production, `*` est refusé et le Worker répond 500 si la variable est invalide (la valeur
+   fautive n'est jamais écrite dans les journaux, seulement son nom). Les durées de phase
+   (`NIGHT_STEP_SECONDS`, `DAY_SECONDS`, `DEATH_ACTION_SECONDS`) se règlent au même endroit.
 5. **Déployer** (depuis la racine) :
 
    ```bash
@@ -71,8 +78,8 @@ plus récent.
    SQLite.
 6. **Vérifier** : `curl https://<votre-worker>.workers.dev/health` doit répondre
    `{"ok":true}`. L'adresse exacte est affichée en fin de déploiement. Une création de salon se
-   teste par `curl -X POST https://<votre-worker>.workers.dev/rooms` (réponse `201` avec
-   `{"code":"..."}`).
+   teste par `curl -X POST https://<votre-worker>.workers.dev/rooms -H "Origin: <origine du client>"`
+   (réponse `201` avec `{"code":"..."}`) ; la même commande sans `Origin` doit répondre `403`.
 7. **Surveiller** dans le tableau de bord Cloudflare (<https://dash.cloudflare.com/>) : la
    section _Workers & Pages_, puis le Worker `wolfsona-server`. Les onglets d'usage (requêtes,
    durée) et de journaux en temps réel s'y trouvent ; en ligne de commande, `npx wrangler tail`
@@ -128,8 +135,28 @@ chaque changement d'état d'un salon écrit un instantané (une ligne SQLite), t
 réarmement d'alarme. Le quota d'écritures (100 000 lignes par jour) est donc le premier à
 surveiller. **Aucune mesure sur de vraies parties n'a été faite : à vérifier en jouant.**
 
-Aucune limitation du débit de création de salons n'est faite par le Worker : à ajouter côté
-Cloudflare (règle de limitation de débit) avant une exposition publique.
+#### Limites de création de salons
+
+`POST /rooms` exige une `Origin` autorisée (`403 FORBIDDEN` sinon) et est limité à **5 créations
+par minute et par IP**, et **12 par minute au total** (`429 RATE_LIMITED`, en-tête `Retry-After`).
+
+Arithmétique (estimation, **aucune mesure réelle**) : un salon jamais rejoint coûte environ 3 à 4
+écritures SQLite (instantané, alarme, suppression à l'expiration). 12 par minute font 17 280
+salons par jour au pire, soit environ 52 000 à 69 000 écritures, sous le quota de 100 000 par
+jour du plan gratuit. Une IP plafonne à 7 200 salons par jour. Sous Node, 5 par minute × 15 min
+de vie d'un salon d'attente vide font 75 salons vivants par IP, très loin de `MAX_ROOMS` (5000).
+
+- **Binding `ratelimits`** (`CREATE_LIMITER` dans `wrangler.toml`, 5 par 60 s) : approximatif,
+  propre à chaque emplacement Cloudflare, cohérence éventuelle. Le `namespace_id` est un entier
+  choisi par le compte. La page déconseille l'IP comme clé ; c'est accepté faute d'une meilleure
+  identité, d'où une limite large. Disponibilité sur le plan gratuit **à vérifier**. Le bloc se
+  retire sans casser le Worker. Source :
+  <https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/>, consultée le
+  2026-12-06.
+- **Limiteur en mémoire**, propre à chaque isolat : il porte la limite par IP et le plafond de
+  12 par minute, et reste actif sans le binding.
+- **Pas de limite globale stricte** : un Durable Object compteur coûterait une écriture par
+  création, soit ce qu'on cherche à économiser.
 
 ### Ce qui se passe à un déploiement
 
@@ -206,6 +233,7 @@ Variables (voir [`.env.example`](../.env.example)) :
 | `NODE_ENV` | `development`, `production` ou `test`. En production, les contrôles ci-dessous sont stricts | `development` |
 | `PORT` | Port d'écoute | `3000` |
 | `CORS_ORIGINS` | Origines autorisées, séparées par des virgules, comparaison exacte. **Obligatoire en production**, `*` refusé | `http://localhost:5173` hors production |
+| `TRUST_PROXY` | `true` : l'IP du client est lue dans `X-Real-IP` pour limiter la création de salons. À mettre à `true` derrière le Nginx ci-dessous, qui pose déjà cet en-tête. Sans lui derrière un proxy, tous les clients partagent un seul seau (sûr par défaut) ; à ne pas activer sans proxy, l'en-tête étant alors falsifiable | `false` |
 | `SESSION_SECRET` | Secret de signature des jetons. **Obligatoire en production**, 32 caractères minimum, la valeur d'exemple de `.env.example` est refusée | aléatoire par processus hors production |
 | `NIGHT_STEP_SECONDS` | Durée d'une étape de nuit, en secondes | `45` |
 | `DAY_SECONDS` | Durée du jour, en secondes | `240` |
@@ -246,7 +274,7 @@ Identiques sur Node et sur Cloudflare :
 | Route | Rôle |
 |---|---|
 | `GET /health` | `200 {"ok":true}` |
-| `POST /rooms` | Crée un salon : `201 {"code":"..."}` ; `503 {"code":"INTERNAL"}` en cas de panne |
+| `POST /rooms` | Crée un salon : `201 {"code":"..."}` ; `403 {"code":"FORBIDDEN"}` sans `Origin` autorisée ; `429 {"code":"RATE_LIMITED"}` avec `Retry-After` au-delà des limites ; `503 {"code":"INTERNAL"}` en cas de panne |
 | `GET /rooms/:code` | Informations publiques : `code`, `status`, `players` (nombre) ; `404 {"code":"ROOM_NOT_FOUND"}` |
 | `GET /rooms/:code/ws` (Upgrade WebSocket) | Le jeu. L'en-tête `Origin` doit figurer dans `CORS_ORIGINS`, sinon `403` |
 
