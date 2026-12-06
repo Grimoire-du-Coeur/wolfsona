@@ -8,7 +8,7 @@ ce qui est pris, ce qui est libre, et la règle du jeu derrière chaque carte.
 
 ---
 
-## Les 16 arcanes attribués
+## Les 19 arcanes attribués
 
 ### 0 — Le Mat · *Villageois* · Village
 
@@ -19,6 +19,8 @@ Sa seule arme est sa parole pendant le débat — et c'est le rôle le plus diff
 
 Chaque nuit, découvre le camp d'un joueur. La Papesse est le savoir caché : elle sait, mais
 parler la désigne aux loups. Sa vraie difficulté n'est pas de trouver, c'est de faire croire.
+Elle lit le camp **apparent** du joueur : un converti montre son nouveau camp, Le Pendu paraît du
+village et Le Diable des loups, alors qu'ils ne sont ni l'un ni l'autre.
 
 ### III — L'Impératrice · *Salvateur* · Village
 
@@ -40,6 +42,18 @@ paie d'être la cible évidente des loups.
 *Casse en dessous de 8 joueurs (deux voix sur six) et sans protecteur comme L'Impératrice, où il
 meurt presque toujours la nuit 1.*
 
+### V — Le Pape · *Pape* · Village
+
+Une fois dans la partie, la nuit, convertit un joueur à son camp : il prend l'allégeance du Pape,
+sans changer de rôle. Un loup converti gagne avec le village mais reste dans la meute (il voit et
+vote avec les loups, sans que personne d'autre le sache) ; Le Pendu et Le Diable, solitaires, sont
+inconvertibles (viser l'un d'eux consomme le pouvoir sans effet). S'abstenir ne consomme rien.
+Seul le converti l'apprend, et seulement son nouveau camp : jamais qui l'a converti, et le Pape
+n'a aucun retour. L'effet est définitif, même si le Pape meurt ensuite. Le Pape est l'autorité
+spirituelle qui ramène au troupeau la brebis égarée.
+*Casse en dessous de 10 joueurs (une conversion y pèse trop lourd) ou avec moins de 3 loups
+(convertir l'un d'eux ruine la meute).*
+
 ### VI — Les Amoureux · *Cupidon* · Village
 
 La première nuit, lie deux joueurs. Ils se découvrent mutuellement et meurent ensemble. Si
@@ -59,7 +73,7 @@ Le Chariot est l'élan et l'armure : rien ne l'arrête la première fois.
 
 Passive : quand le vote du village tue directement un joueur et qu'elle est vivante (sans être la
 condamnée), elle apprend en privé si la sentence était **juste** (le condamné n'est pas du camp
-village, jugé par le camp de son seul rôle : un couple mixte est ignoré) et si **au moins un loup a
+village, jugé par son allégeance : un loup converti par Le Pape exécuté est une sentence injuste) et si **au moins un loup a
 voté contre lui** (sans savoir qui). Rien pour le chagrin d'amour, ni pour le tir de La Tour, ni
 sans élimination ; le verdict tombe avant la cascade de chagrin. Quand le village exécute un
 joueur, elle apprend si la sentence était juste et si un loup l'a votée. La Justice est la balance :
@@ -80,6 +94,17 @@ leur proie a résisté. Elle meurt au poison, au tir de La Tour et au vote. La F
 qui dompte le fauve : les loups seuls, et la bête s'en souvient.
 *Casse en dessous de 8 joueurs : une nuit perdue pour les loups pèse trop lourd.*
 
+### XII — Le Pendu · *Pendu* · Solitaire
+
+Aucune action. Il ne gagne que si le vote du village le condamne **directement** : la partie
+s'arrête alors sur sa seule victoire, quel que soit l'état du reste (même si son chagrin d'amour
+emporte son partenaire). La nuit, le poison, le tir de La Tour et le chagrin ne comptent pas ;
+une sentence levée (Tempérance, Soleil) n'est pas une mort. Vivant, il ne bloque pas la victoire
+du village. Le Pendu est le sacrifice consenti : le monde vu à l'envers, où la victoire passe
+par la corde.
+*Casse en dessous de 8 joueurs (trop peu de bulletins pour se faire condamner sans se
+trahir), ou avec Le Soleil et Tempérance ensemble (deux façons de lever sa sentence).*
+
 ### XIII — La Mort · *Sorcière* · Village
 
 Deux potions, une seule fois chacune dans la partie : l'une annule la mort de la nuit, l'autre
@@ -97,6 +122,15 @@ Elle peut s'épargner elle-même. Une sentence levée est une absence de mort : 
 Justice, ni tir de La Tour, ni révélation de L'Étoile, ni chagrin d'amour. Elle ne couvre que le
 vote. Tempérance est la mesure qui retient la main du village.
 *Casse en dessous de 8 joueurs, et cumulée au Soleil en dessous de 10.*
+
+### XV — Le Diable · *Diable* · Solitaire
+
+Loup solitaire : chaque nuit, tue seul un joueur (ou personne), à la priorité 80, après La Mort.
+Les loups ne le connaissent pas et il ne les connaît pas : il n'est ni dans la meute, ni dans leur
+chat. Il ne gagne que s'il est le dernier vivant ; tant qu'il vit, le village n'a pas gagné.
+Le Diable est la tentation solitaire, qui ne sert que lui-même.
+*Casse en dessous de 9 joueurs (deux morts par nuit, avec les loups), ou sans loups (il tue
+seul et la partie n'a plus de contre-poids).*
 
 ### XVI — La Tour · *Chasseur* · Village
 
@@ -163,17 +197,20 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 | Priorité | Arcane | Action |
 |---:|---|---|
 | 10 | VI — Les Amoureux | Lie deux joueurs *(première nuit uniquement)* |
+| 15 | V — Le Pape | Convertit un joueur *(une fois dans la partie)* |
 | 20 | III — L'Impératrice | Protège un joueur pour la nuit |
 | 30 | XVIII — La Lune | Les loups désignent une victime |
 | 40 | IX — L'Ermite | Observe le tour des loups |
 | 50 | II — La Papesse | Sonde un joueur |
 | 60 | XIX — Le Soleil | Rend un joueur insoupçonnable pour le vote du lendemain |
 | 70 | XIII — La Mort | Sauve ou tue, en connaissant la victime des loups |
+| 80 | XV — Le Diable | Tue seul un joueur, après La Mort (invisible pour elle) |
 
 > La Mort agit en dernier : son pouvoir n'a de sens qu'une fois la victime des loups connue.
 > La Tour n'apparaît pas ici — elle se déclenche à la mort, pas pendant la nuit.
 > L'Empereur n'y figure pas : son pouvoir est passif et public. Tempérance non plus : elle agit le
 > jour, pendant le vote.
+> Le Pendu n'y figure pas : il n'a aucune action, sa victoire se juge au vote.
 > Le Chariot et La Force n'y figurent pas : leur résistance est passive, appliquée à l'aube ou au
 > moment du tir.
 >
@@ -182,17 +219,14 @@ ajouté plus tard s'insère entre deux existants sans rien renuméroter.
 
 ---
 
-## Les 6 arcanes encore libres
+## Les 3 arcanes encore libres
 
 Rien n'est figé. Les pistes ci-dessous sont des amorces, pas des décisions.
 
 | Arcane | Piste |
 |---|---|
 | I — Le Bateleur | Illusionniste : fait apparaître un joueur sous un faux camp |
-| V — Le Pape | Convertit un joueur à son camp, une fois dans la partie |
 | X — La Roue de Fortune | Son pouvoir change chaque nuit, tiré au sort |
-| XII — Le Pendu | Gagne uniquement s'il est éliminé par le vote du village |
-| XV — Le Diable | Loup solitaire : gagne seul, les loups l'ignorent |
 | XX — Le Jugement | Ressuscite un mort, une fois dans la partie |
 
 ### Comment un rôle est retenu
