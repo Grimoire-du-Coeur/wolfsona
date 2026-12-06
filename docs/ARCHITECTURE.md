@@ -90,7 +90,7 @@ diffusion aveugle. Règle 1 de [CONTRIBUTING.md](../CONTRIBUTING.md) : rien de c
 | `lobby` | Code, statut, hôte, liste des joueurs (identifiant, pseudo, connecté, hôte), effectifs min et max | Données publiques du salon : aucun rôle, aucun vote |
 | `state` | `view` (= `viewFor(état, joueur)`, produite par `shared`), échéance visible, heure du serveur | La vue est la seule projection autorisée. L'échéance d'une étape de nuit n'est donnée qu'au joueur dont c'est le tour (`null` aux autres) : sinon le délai trahirait qui agit |
 | `chat` | Un message : canal, auteur, pseudo, texte, heure | Envoyé aux seuls destinataires du canal (public : tous ; loups : loups vivants ; morts : morts), figés à l'envoi |
-| `chatHistory` | Les messages déjà reçus par ce joueur | Filtré sur la liste de destinataires figée à l'envoi, jamais sur l'état courant (un nouveau mort ne lit pas le chat des loups) |
+| `chatHistory` | Les messages déjà reçus par ce joueur | Filtré sur la liste de destinataires figée à l'envoi, jamais sur l'état courant (un loup mort relit les messages de loups reçus de son vivant et n'en reçoit plus ensuite ; un mort qui n'était pas loup n'en lit aucun) |
 | `error` | Un code, et la `ref` du message fautif | Un code seul, sans texte ; renvoyé au seul émetteur. Les refus de chat sont contrôlés par permission avant l'état de la phase |
 | `closed` | Un code (`SESSION_REPLACED`, `KICKED`, `ROOM_EXPIRED`, `ROOM_FULL`, `ROOM_NOT_FOUND`) | Un code seul, envoyé juste avant la fermeture de la connexion |
 
