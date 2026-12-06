@@ -8,6 +8,7 @@ import {
   type Attack,
   type ErrorCode,
   type GameState,
+  type Hit,
   type NightChoice,
   type Player,
   type PlayerId,
@@ -17,6 +18,8 @@ import {
 export interface NightContext {
   readonly state: GameState;
   readonly attacks: readonly Attack[];
+  /** Les joueurs protégés des attaques de la nuit : l'aube écarte les coups qui les visent. */
+  readonly protections: readonly PlayerId[];
 }
 
 export interface NightHandler {
@@ -47,6 +50,12 @@ export interface RoleHandler {
   readonly initialState?: Readonly<Record<string, unknown>>;
   readonly night?: NightHandler;
   readonly onDeath?: DeathHandler;
+  /**
+   * Résistance innée : appelé quand un coup devrait tuer le porteur. Renvoie le nouvel état si
+   * l'attaque est encaissée (le porteur survit ; le gestionnaire pose lui-même ses événements
+   * privés), `null` sinon.
+   */
+  readonly onAttacked?: (state: GameState, target: Player, hit: Hit) => GameState | null;
 }
 
 /** Une cible valide : un joueur vivant, et pas l'acteur lui-même sauf mention contraire. */
@@ -119,7 +128,7 @@ const moon: RoleHandler = {
       const state = addEvent(ctx.state, { kind: 'wolvesChoice', target: victim }, wolves);
       const attacks: Attack[] =
         victim === null ? [...ctx.attacks] : [...ctx.attacks, { target: victim, source: 'MOON' }];
-      return { state, attacks };
+      return { ...ctx, state, attacks };
     },
   },
 };
@@ -188,8 +197,71 @@ const death: RoleHandler = {
           },
         }));
       }
-      return { state, attacks };
+      return { ...ctx, state, attacks };
     },
+  },
+};
+
+/**
+ * III — L'Impératrice : protège un joueur (elle-même comprise) des attaques de la nuit, jamais
+ * le même deux nuits de suite. Ne pas choisir réinitialise la contrainte.
+ */
+const empress: RoleHandler = {
+  initialState: { lastProtected: null },
+  night: {
+    validate({ state }, actor, choice) {
+      if (!onlyOptions(choice, [])) return 'INVALID_CHOICE';
+      if (choice.targets.length > 1) return 'INVALID_TARGET';
+      const [target] = choice.targets;
+      if (target === undefined) return null;
+      if (!isValidTarget(state, actor, target, true)) return 'INVALID_TARGET';
+      return actor.roleState['lastProtected'] === target ? 'INVALID_TARGET' : null;
+    },
+    resolve(ctx, submissions) {
+      let { state, protections } = ctx;
+      for (const actor of alivePlayers(state).filter((p) => p.role === 'EMPRESS')) {
+        const target = submissions.get(actor.id)?.targets[0] ?? null;
+        if (target !== null) protections = [...protections, target];
+        state = updatePlayer(state, actor.id, (p) => ({
+          ...p,
+          roleState: { ...p.roleState, lastProtected: target },
+        }));
+      }
+      return { ...ctx, state, protections };
+    },
+  },
+};
+
+/** VII — Le Chariot : la première attaque (hors vote du village) qui l'aurait tué échoue. */
+const chariot: RoleHandler = {
+  initialState: { shieldUsed: false },
+  onAttacked(state, target, hit) {
+    if (target.roleState['shieldUsed'] === true || hit.cause === 'vote') return null;
+    const next = updatePlayer(state, target.id, (p) => ({
+      ...p,
+      roleState: { ...p.roleState, shieldUsed: true },
+    }));
+    return addEvent(next, { kind: 'attackSurvived', player: target.id }, [target.id]);
+  },
+};
+
+/**
+ * XI — La Force : survit une fois à l'attaque des loups ; ceux-ci l'apprennent.
+ * Le camp de l'agresseur décide, pas son identifiant de rôle.
+ */
+const strength: RoleHandler = {
+  initialState: { resisted: false },
+  onAttacked(state, target, hit) {
+    if (target.roleState['resisted'] === true) return null;
+    if (hit.source === null || campOf(hit.source) !== 'wolves') return null;
+    const next = updatePlayer(state, target.id, (p) => ({
+      ...p,
+      roleState: { ...p.roleState, resisted: true },
+    }));
+    const wolves = alivePlayers(next)
+      .filter((p) => campOf(p.role) === 'wolves')
+      .map((p) => p.id);
+    return addEvent(next, { kind: 'attackSurvived', player: target.id }, [target.id, ...wolves]);
   },
 };
 
@@ -245,8 +317,11 @@ const tower: RoleHandler = {
 export const HANDLERS: Readonly<Record<RoleId, RoleHandler>> = {
   FOOL: {},
   PRIESTESS: priestess,
+  EMPRESS: empress,
   LOVERS: lovers,
+  CHARIOT: chariot,
   HERMIT: hermit,
+  STRENGTH: strength,
   DEATH: death,
   TOWER: tower,
   MOON: moon,

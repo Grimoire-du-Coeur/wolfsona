@@ -26,6 +26,15 @@ export interface Attack {
   readonly source: RoleId;
 }
 
+/**
+ * Un coup porté à un joueur (attaque nocturne, tir de La Tour, vote du village), tel que le
+ * voit une résistance innée. `source` : le rôle de l'agresseur, `null` pour le vote du village.
+ */
+export interface Hit {
+  readonly cause: DeathCause;
+  readonly source: RoleId | null;
+}
+
 /** Ce qu'un joueur choisit pour son action de nuit. Chaque gestionnaire l'interprète. */
 export interface NightChoice {
   readonly targets: readonly PlayerId[];
@@ -44,6 +53,8 @@ export interface NightPhase {
   /** Choix déjà soumis pour l'étape en cours. */
   readonly submissions: Readonly<Record<PlayerId, NightChoice>>;
   readonly attacks: readonly Attack[];
+  /** Les joueurs à l'abri des attaques de la nuit (posés par un gestionnaire, levés à l'aube). */
+  readonly protections: readonly PlayerId[];
 }
 
 export interface DayPhase {
@@ -81,6 +92,7 @@ export type GameEvent =
   | { readonly kind: 'inspection'; readonly target: PlayerId; readonly camp: Camp }
   | { readonly kind: 'linked'; readonly players: readonly [PlayerId, PlayerId] }
   | { readonly kind: 'bonded'; readonly partner: PlayerId; readonly partnerRole: RoleId }
+  | { readonly kind: 'attackSurvived'; readonly player: PlayerId }
   | { readonly kind: 'glimpse'; readonly player: PlayerId }
   | { readonly kind: 'wolvesChoice'; readonly target: PlayerId | null }
   | { readonly kind: 'gameOver'; readonly winner: Winner };
