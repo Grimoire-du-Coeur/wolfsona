@@ -169,7 +169,7 @@ describe('persistance', () => {
     const storage = new MemoryStorage();
     storage.stored = snapshot;
     const second = new Rig({ seed: 9, storage, clock: new ManualClock(first.clock.now) });
-    await expect(second.host.restore()).resolves.toBe(true);
+    await expect(second.host.restore()).resolves.toBe('restored');
     expect(second.host.state).toEqual(snapshot);
     expect(second.scheduler.current).toBe(snapshot.wakeAt);
     expect(second.state.deadline).toBe(first.state.deadline);
@@ -213,7 +213,7 @@ describe('persistance', () => {
     const storage = new MemoryStorage();
     storage.stored = snapshot;
     const rig = new Rig({ storage, clock: new ManualClock(first.clock.now) });
-    expect(await rig.host.restore()).toBe(true);
+    expect(await rig.host.restore()).toBe('restored');
     expect(rig.state.members.every((m) => m.connected)).toBe(true);
 
     await rig.host.reconcile([]);
@@ -245,11 +245,11 @@ describe('persistance', () => {
     expect(id(c)).not.toBe('');
   });
 
-  it('restore sans instantané ou avec un stockage en panne : faux', async () => {
+  it('restore distingue l’absence d’instantané (absent) d’un stockage en panne (failed)', async () => {
     const rig = new Rig();
-    expect(await rig.host.restore()).toBe(false);
+    expect(await rig.host.restore()).toBe('absent');
     rig.storage.failLoads = true;
-    expect(await rig.host.restore()).toBe(false);
+    expect(await rig.host.restore()).toBe('failed');
     expect(rig.host.state).toBeNull();
     await rig.host.reconcile([{ connId: 'x', playerId: null }]);
     expect(rig.host.connectionCount).toBe(0);
@@ -481,7 +481,7 @@ describe('exceptions converties en INTERNAL', () => {
       signer: rig.signer,
       config: rig.config,
     });
-    expect(await host.restore()).toBe(true);
+    expect(await host.restore()).toBe('restored');
     expect(host.state?.code).toBe('ZZ9ZZ');
   });
 

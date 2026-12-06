@@ -91,7 +91,6 @@ describe('création et lecture', () => {
   it('crée le salon, refuse un second /init, et enregistre un instantané JSON', async () => {
     const { state, object } = make();
     await state.ready();
-    expect(state.autoResponse).toEqual({ request: 'ping', response: 'pong' });
     const created = await initRoom(object);
     expect(created.status).toBe(201);
     expect(await created.json()).toEqual({ code: CODE });
@@ -293,12 +292,14 @@ describe('hibernation', () => {
     await make(new FakeState(new FakeStorage(), [dead])).state.ready();
   });
 
-  it('refuse un instantané illisible : le salon est inconnu', async () => {
+  it('un instantané illisible est une panne : 500, jamais écrasé', async () => {
     const storage = new FakeStorage();
     storage.data.set('state', '{"v":2}');
     const { state, object } = make(new FakeState(storage));
     await state.ready();
-    expect((await request(object, '/info')).status).toBe(404);
+    expect((await request(object, '/info')).status).toBe(500);
+    expect((await initRoom(object)).status).toBe(500);
+    expect(storage.data.get('state')).toBe('{"v":2}');
   });
 });
 

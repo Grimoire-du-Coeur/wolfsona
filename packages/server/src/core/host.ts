@@ -17,7 +17,11 @@
 //    le joueur qui vient de reprendre.
 //  - `join` n'appelle que l'événement `join` du réducteur : il marque déjà le joueur connecté et
 //    le resynchronise (liste, état, historique). Y ajouter `connect` enverrait tout en double.
-//  - `welcome` (avec le jeton) part toujours avant les messages de synchronisation.
+//  - `welcome` (avec le jeton) part toujours avant les messages de synchronisation, sauf quand la
+//    reprise tombe dans un salon expiré : il n'y a alors ni `welcome`, ni signature, ni rattachement,
+//    et la connexion reçoit seulement `closed ROOM_EXPIRED`.
+//  - Le réveil est armé avec jusqu'à `WAKE_ATTEMPTS` tentatives immédiates ; si toutes échouent il
+//    reste non armé (`wakeArmed` faux) et sera retenté à l'événement suivant.
 import type { PlayerId, Result, Rng } from '@wolfsona/shared';
 import {
   closeCodeFor,
@@ -32,7 +36,7 @@ import { generatePlayerId } from './ids.js';
 import {
   createRoom,
   handle,
-  reconcileConnections,
+  reconcile,
   type Effect,
   type HandleResult,
   type RoomDeps,
@@ -87,6 +91,11 @@ type JoinMessage = Extract<ClientMessage, { type: 'join' }>;
 type ResumeMessage = Extract<ClientMessage, { type: 'resume' }>;
 
 const MAX_ID_ATTEMPTS = 8;
+/** Tentatives immédiates (sans délai) d'armement du réveil avant d'y renoncer jusqu'à l'événement suivant. */
+const WAKE_ATTEMPTS = 3;
+
+/** Issue de `restore` : instantané rechargé, aucun instantané, ou chargement en échec. */
+export type RestoreOutcome = 'restored' | 'absent' | 'failed';
 
 function errorMessage(code: ProtocolErrorCode, ref: string | undefined): ServerMessage {
   return ref === undefined ? { type: 'error', code } : { type: 'error', code, ref };
@@ -138,6 +147,11 @@ export class RoomHost {
     return this.byConnection;
   }
 
+  /** Vrai s'il n'y a pas d'état, ou si le dernier réveil armé est celui que l'état demande. */
+  get wakeArmed(): boolean {
+    return this.current === null || this.armed === this.current.wakeAt;
+  }
+
   get connectionCount(): number {
     return this.openConnections.size;
   }
@@ -160,20 +174,24 @@ export class RoomHost {
     );
   }
 
-  /** Recharge l'instantané ; `false` s'il n'y en a pas (ou si le chargement échoue). */
-  restore(): Promise<boolean> {
+  /**
+   * Recharge l'instantané : `'restored'`, `'absent'` s'il n'y en a pas (salon détruit ou jamais
+   * créé), `'failed'` si le chargement lève (stockage en panne : l'instantané existe peut-être
+   * encore, l'appelant ne doit pas conclure que le salon a expiré). Ne rejette jamais.
+   */
+  restore(): Promise<RestoreOutcome> {
     return this.enqueue(
       null,
       async () => {
         const loaded = await this.ports.storage.load();
-        if (loaded === null) return false;
+        if (loaded === null) return 'absent';
         this.destroyed = false;
         this.current = loaded;
         this.armed = undefined;
         await this.arm(loaded.wakeAt);
-        return true;
+        return 'restored';
       },
-      false,
+      'failed',
     );
   }
 
@@ -197,14 +215,14 @@ export class RoomHost {
           if (previous !== undefined) this.replace(previous);
           this.byConnection.set(connId, playerId);
         }
-        const next = reconcileConnections(
+        const result = reconcile(
           state,
           [...this.byConnection.values()],
           this.ports.clock(),
           this.ports.config,
         );
         this.armed = undefined;
-        await this.commit({ state: next, effects: [] });
+        await this.commit(result);
       },
       undefined,
     );
@@ -369,12 +387,18 @@ export class RoomHost {
       return;
     }
     const { p: playerId, iat } = verified.payload;
+    const result = handle(state, { type: 'connect', now, playerId }, this.deps);
+    if (result.effects.some((e) => e.type === 'destroy')) {
+      // Salon expiré dont le tick n'a pas encore eu lieu : ni welcome, ni jeton, ni rattachement.
+      // La connexion demandeuse (ouverte, non identifiée) reçoit `closed` au balayage de destroy().
+      await this.commit(result);
+      return;
+    }
     // Jeton renouvelé quand plus de la moitié de sa durée de vie est écoulée.
     const renew = now - iat > this.ports.config.tokenTtlMs / 2;
     const token = renew
       ? await this.ports.signer.sign({ c: state.code, p: playerId, iat: now })
       : message.token;
-    const result = handle(state, { type: 'connect', now, playerId }, this.deps);
     const welcome: Effect = {
       type: 'send',
       to: playerId,
@@ -455,12 +479,16 @@ export class RoomHost {
   /** Arme le réveil si la valeur diffère de la dernière armée ; une panne sera retentée. */
   private async arm(wake: number | null): Promise<void> {
     if (this.armed === wake) return;
-    try {
-      await this.ports.scheduler.setWake(wake);
-      this.armed = wake;
-    } catch {
-      this.armed = undefined;
+    for (let attempt = 0; attempt < WAKE_ATTEMPTS; attempt++) {
+      try {
+        await this.ports.scheduler.setWake(wake);
+        this.armed = wake;
+        return;
+      } catch {
+        // nouvelle tentative immédiate ; après la dernière, `armed` reste indéfini.
+      }
     }
+    this.armed = undefined;
   }
 
   // ── Connexions ──────────────────────────────────────────────────────────────────
