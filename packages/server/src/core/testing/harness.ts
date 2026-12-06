@@ -72,12 +72,21 @@ export class MemoryStorage implements RoomStorage {
 export class MemoryScheduler implements Scheduler {
   /** Tous les appels, dans l'ordre. */
   readonly calls: (number | null)[] = [];
+  /** Échoue au prochain appel seulement. */
   failNext = false;
+  /** Échoue aux `failures` prochains appels (décompté à chaque échec). */
+  failures = 0;
+  /** Échoue à tous les appels tant qu'il est vrai. */
+  failAlways = false;
+  /** Nombre total d'appels reçus, échecs compris. */
+  attempts = 0;
   get current(): number | null | undefined {
     return this.calls.at(-1);
   }
   setWake(at: number | null): void {
-    if (this.failNext) {
+    this.attempts++;
+    if (this.failAlways || this.failures > 0 || this.failNext) {
+      if (this.failures > 0) this.failures--;
       this.failNext = false;
       throw new Error('setWake');
     }

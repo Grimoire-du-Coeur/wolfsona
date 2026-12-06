@@ -171,7 +171,7 @@ describe('file série', () => {
     rig.scheduler.failNext = true;
     const [a] = rig.seats;
     await expect(a.chat('public', 'x')).resolves.toBeUndefined();
-    await expect(rig.host.restore()).resolves.toBe(false);
+    await expect(rig.host.restore()).resolves.toBe('failed');
     await expect(rig.host.onWake()).resolves.toBeUndefined();
     await expect(rig.host.reconcile([])).resolves.toBeUndefined();
     await expect(a.drop()).resolves.toBeUndefined();
@@ -460,7 +460,7 @@ describe('reprise de session', () => {
       signer: rig.signer,
       config: rig.config,
     });
-    await expect(host.restore()).resolves.toBe(false);
+    await expect(host.restore()).resolves.toBe('absent');
     const late = rig.newClient();
     await late.open();
     expect(late.of('closed')).toEqual([{ type: 'closed', code: 'ROOM_EXPIRED' }]);

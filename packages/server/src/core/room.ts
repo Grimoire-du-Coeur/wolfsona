@@ -52,6 +52,9 @@
 //     `welcome` (avec le jeton) est envoyé par l'hôte, avant les effets renvoyés.
 // 17. Une erreur du moteur est relayée telle quelle (`error {code, ref}`) au seul émetteur ;
 //     une exception du moteur (par ex. RangeError de `at`) devient INTERNAL.
+// 18. Réconciliation (`reconcile`, après une hibernation) : elle diffuse comme un événement. Si
+//     la liste, l'hôte ou une vue change, chaque connecté reçoit `lobby` / `state` (mêmes règles 6
+//     et 7) ; sans changement, la même référence d'état revient et aucun message ne part.
 import {
   ROLES,
   MAX_PLAYERS,
@@ -224,6 +227,21 @@ export function reconcileConnections(
   );
   const changed = members.some((m, i) => m !== state.members[i]);
   return finalize(changed ? { ...state, members } : state, now, config);
+}
+
+/**
+ * Réconciliation qui diffuse : `reconcileConnections`, puis les messages que le changement impose
+ * (nouvel hôte, déconnectés, vues). Sans changement d'état : mêmes références, aucun effet.
+ */
+export function reconcile(
+  state: RoomState,
+  connectedIds: readonly PlayerId[],
+  now: number,
+  config: RoomConfig,
+): HandleResult {
+  const next = reconcileConnections(state, connectedIds, now, config);
+  if (next === state) return { state, effects: [] };
+  return { state: next, effects: diffEffects(state, next, now, null) };
 }
 
 // ── Réducteur ─────────────────────────────────────────────────────────────────────
