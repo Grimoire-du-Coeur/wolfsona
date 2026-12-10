@@ -553,3 +553,26 @@ export async function everyoneVotes(rig: Rig, target: Client | undefined): Promi
     });
   }
 }
+
+// ── Choix des rôles par l'hôte ────────────────────────────────────────────────────
+
+/** Composition de 6 avec de nouveaux arcanes : un loup (La Lune), La Tempérance, L'Empereur, Le Diable. */
+export const ROLES_6_NEW: readonly RoleId[] = [
+  'MOON',
+  'TEMPERANCE',
+  'EMPEROR',
+  'DEVIL',
+  'FOOL',
+  'FOOL',
+];
+
+/** Le client envoie `setRoles` (liste libre : des identifiants invalides servent aux tests de refus). */
+export async function setRoles(
+  client: Client,
+  roles: readonly string[] | null,
+  ref?: string,
+): Promise<void> {
+  await client.send(
+    ref === undefined ? { type: 'setRoles', roles } : { type: 'setRoles', roles, ref },
+  );
+}

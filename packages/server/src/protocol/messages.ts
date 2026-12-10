@@ -1,6 +1,6 @@
 // Messages échangés sur la WebSocket. Types seulement : aucune dépendance d'exécution.
 // Aucun texte destiné au joueur : uniquement des codes (seuls textes libres : pseudos et chat).
-import type { PlayerId, PlayerView } from '@wolfsona/shared';
+import type { PlayerId, PlayerView, RoleId } from '@wolfsona/shared';
 import type { ProtocolErrorCode } from './errors.js';
 
 export type ChatChannel = 'public' | 'wolves' | 'dead';
@@ -9,6 +9,11 @@ export type ChatChannel = 'public' | 'wolves' | 'dead';
 export type ClientAction =
   | {
       readonly kind: 'night';
+      readonly targets: readonly PlayerId[];
+      readonly options?: readonly string[];
+    }
+  | {
+      readonly kind: 'day';
       readonly targets: readonly PlayerId[];
       readonly options?: readonly string[];
     }
@@ -29,7 +34,13 @@ export type ClientMessage =
     }
   | { readonly type: 'leave'; readonly ref?: string }
   | { readonly type: 'kick'; readonly playerId: PlayerId; readonly ref?: string }
-  | { readonly type: 'playAgain'; readonly ref?: string };
+  | { readonly type: 'playAgain'; readonly ref?: string }
+  // Chaînes libres : le salon rejette tout identifiant de rôle inconnu. null = composition par défaut.
+  | {
+      readonly type: 'setRoles';
+      readonly roles: readonly string[] | null;
+      readonly ref?: string;
+    };
 
 export type ClientMessageType = ClientMessage['type'];
 
@@ -64,6 +75,8 @@ export type ServerMessage =
       readonly status: RoomStatus;
       readonly hostId: PlayerId;
       readonly players: readonly LobbyPlayer[];
+      /** Composition choisie par l'hôte, triée dans l'ordre du registre ; null = composition par défaut. */
+      readonly roles: readonly RoleId[] | null;
       readonly minPlayers: 6;
       readonly maxPlayers: 12;
     }

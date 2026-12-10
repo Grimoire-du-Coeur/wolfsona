@@ -18,3 +18,7 @@ export const MAX_CHAT_RAW_LENGTH = 2000;
 export const MAX_NAME_RAW_LENGTH = 64;
 /** Longueur maximale d'un jeton de reprise. */
 export const MAX_TOKEN_LENGTH = 1024;
+/** Nombre maximal de rôles dans une composition choisie par l'hôte (`setRoles`). */
+export const MAX_ROLES = 12;
+/** Longueur maximale d'un identifiant de rôle dans `setRoles`. */
+export const MAX_ROLE_ID_LENGTH = 32;

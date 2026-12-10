@@ -6,6 +6,8 @@ import {
   MAX_NAME_RAW_LENGTH,
   MAX_OPTION_LENGTH,
   MAX_OPTIONS,
+  MAX_ROLE_ID_LENGTH,
+  MAX_ROLES,
   MAX_REF_LENGTH,
   MAX_TARGETS,
   MAX_TOKEN_LENGTH,
@@ -50,17 +52,20 @@ function stringList(value: unknown, maxItems: number, maxLength: number): string
   return out;
 }
 
+/** Corps commun des actions `night` et `day` : cibles obligatoires, options facultatives. */
+function parseTargetsAction(raw: Obj, kind: 'night' | 'day'): ClientAction | null {
+  const targets = stringList(field(raw, 'targets'), MAX_TARGETS, MAX_ID_LENGTH);
+  if (targets === null) return null;
+  const rawOptions = field(raw, 'options');
+  if (rawOptions === undefined) return { kind, targets };
+  const options = stringList(rawOptions, MAX_OPTIONS, MAX_OPTION_LENGTH);
+  return options === null ? null : { kind, targets, options };
+}
+
 function parseAction(raw: unknown): ClientAction | null {
   if (!isObject(raw)) return null;
   const kind = field(raw, 'kind');
-  if (kind === 'night') {
-    const targets = stringList(field(raw, 'targets'), MAX_TARGETS, MAX_ID_LENGTH);
-    if (targets === null) return null;
-    const rawOptions = field(raw, 'options');
-    if (rawOptions === undefined) return { kind, targets };
-    const options = stringList(rawOptions, MAX_OPTIONS, MAX_OPTION_LENGTH);
-    return options === null ? null : { kind, targets, options };
-  }
+  if (kind === 'night' || kind === 'day') return parseTargetsAction(raw, kind);
   if (kind === 'vote') {
     const target = field(raw, 'target');
     if (target === null) return { kind, target: null };
@@ -109,6 +114,13 @@ function build(obj: Obj, ref: string | undefined): ClientMessage | null {
     case 'kick': {
       const playerId = boundedString(field(obj, 'playerId'), MAX_ID_LENGTH, false);
       return playerId === null ? null : withRef({ type, playerId });
+    }
+    case 'setRoles': {
+      if (!Object.hasOwn(obj, 'roles')) return null;
+      const rawRoles = obj['roles'];
+      if (rawRoles === null) return withRef({ type, roles: null });
+      const roles = stringList(rawRoles, MAX_ROLES, MAX_ROLE_ID_LENGTH);
+      return roles === null ? null : withRef({ type, roles });
     }
     default:
       return null;
