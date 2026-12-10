@@ -10,9 +10,9 @@ export function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
     phase: 'day',
     yourTurn: true,
     players: [
-      { id: 'p1', alive: true, role: 'FOOL' },
-      { id: 'p2', alive: true, role: null },
-      { id: 'p3', alive: false, role: 'MOON' },
+      { id: 'p1', alive: true, role: 'FOOL', camp: null },
+      { id: 'p2', alive: true, role: null, camp: null },
+      { id: 'p3', alive: false, role: 'MOON', camp: null },
     ],
     votes: null,
     attacks: null,

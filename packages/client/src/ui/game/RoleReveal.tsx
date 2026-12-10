@@ -1,8 +1,9 @@
-import { ROLES } from '@wolfsona/shared';
 import type { RoleId } from '@wolfsona/shared';
-import { useT } from '../app-context.js';
+import { ownCamp } from '../../core/gameView.js';
+import { useApp, useT } from '../app-context.js';
 import { ArcanaCard } from '../components/ArcanaCard.js';
 import { useFocusOnMount } from '../hooks.js';
+import { OwnStatus } from './RoleCard.js';
 
 /**
  * Révélation de son arcane : panneau en ligne, pleine largeur, au-dessus de l'écran de partie
@@ -12,19 +13,19 @@ import { useFocusOnMount } from '../hooks.js';
 export function RoleReveal(props: { readonly role: RoleId; readonly onAcknowledge: () => void }) {
   const t = useT();
   const button = useFocusOnMount<HTMLButtonElement>();
-  const { camp } = ROLES[props.role];
+  const { view } = useApp().snapshot.state;
+  const camp = view === null ? null : ownCamp(view);
   return (
     <section class="reveal" aria-labelledby="reveal-title">
       <h2 class="reveal__title" id="reveal-title">
         {t('reveal.title')}
       </h2>
       <div class="reveal__card">
-        <ArcanaCard role={props.role} variant="large" />
+        <ArcanaCard role={props.role} variant="large" camp={camp} />
       </div>
-      <p class="reveal__camp">
-        <span class={`camp camp--${camp}`}>{t(`card.camp.${camp}`)}</span>
-        <span>{t('reveal.camp', { camp: t(`card.camp.${camp}`) })}</span>
-      </p>
+      <div class="reveal__status">
+        <OwnStatus />
+      </div>
       <button
         class="btn btn--primary reveal__ack"
         type="button"

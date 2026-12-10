@@ -1,17 +1,20 @@
 // Lectures de la vue pour l'écran de partie : tout est de la PRÉSENTATION. Aucune règle n'est
 // calculée ici : on regroupe, on nomme et on trie ce que `viewFor` a déjà décidé de montrer.
 import type { ChatChannel, ClientAction } from '@wolfsona/protocol';
+import { ROLES } from '@wolfsona/shared';
 import type {
+  Camp,
   DeathCause,
   GameEvent,
   NightChoice,
   PlayerId,
   PlayerView,
   RoleId,
+  Winner,
 } from '@wolfsona/shared';
 import { currentPrompt, ROLE_FORMS, type ActionPrompt, type PromptKind } from './actionForms.js';
 import { OPTION_KEYS, PHASE_KEYS, t, type Locale } from './i18n/i18n.js';
-import { playerName } from './selectors.js';
+import { playerName, publicRoles } from './selectors.js';
 import type { ClientState, LobbyInfo, PendingChoice } from './store.js';
 
 export type Theme = 'night' | 'day';
@@ -103,6 +106,14 @@ export interface PlayerRow {
   readonly isHost: boolean;
   readonly connected: boolean;
   readonly relation: Relation;
+  /** Le rôle de ce joueur est public (Empereur, cible de L'Étoile, mort, ressuscité). */
+  readonly isPublic: boolean;
+  /** Camp d'allégeance connu : celui de la vue s'il est donné, sinon celui du rôle visible. */
+  readonly camp: Camp | null;
+  /** Le camp d'allégeance diffère de celui du rôle (conversion). */
+  readonly converted: boolean;
+  /** Ressuscité par Le Jugement et vivant. */
+  readonly revived: boolean;
 }
 
 /** Les amoureux tels que les événements de la vue les désignent (liés par soi ou par un lien). */
@@ -115,18 +126,32 @@ function loverIds(view: PlayerView): ReadonlySet<PlayerId> {
   return ids;
 }
 
+/** Joueurs ayant reçu un événement public `revived`. */
+function revivedIds(view: PlayerView): ReadonlySet<PlayerId> {
+  const ids = new Set<PlayerId>();
+  for (const event of view.events) if (event.kind === 'revived') ids.add(event.player);
+  return ids;
+}
+
 /**
  * Une ligne par joueur de la vue. « Allié » = joueur vivant, autre que soi, dont la vue révèle
- * le rôle sans qu'il soit un amoureux : seule `viewFor` décide de ce qui est révélé.
+ * le rôle sans qu'il soit un amoureux ni un rôle public : seule `viewFor` décide de ce qui est
+ * révélé.
  */
 export function playerRows(state: ClientState, view: PlayerView): readonly PlayerRow[] {
   const lovers = loverIds(view);
+  const publics = publicRoles(view);
+  const revived = revivedIds(view);
   return view.players.map((p) => {
     const lobbyPlayer = state.lobby?.players.find((l) => l.id === p.id);
     const isSelf = p.id === view.you.id;
+    const isPublic = publics.has(p.id);
     let relation: Relation = null;
     if (!isSelf && lovers.has(p.id)) relation = 'lover';
-    else if (!isSelf && p.alive && p.role !== null && view.phase !== 'ended') relation = 'ally';
+    else if (!isSelf && p.alive && p.role !== null && !isPublic && view.phase !== 'ended') {
+      relation = 'ally';
+    }
+    const roleCamp = p.role === null ? null : ROLES[p.role].camp;
     return {
       id: p.id,
       name: lobbyPlayer?.name ?? t(state.locale, 'player.unknown'),
@@ -136,6 +161,10 @@ export function playerRows(state: ClientState, view: PlayerView): readonly Playe
       isHost: lobbyPlayer?.isHost ?? false,
       connected: lobbyPlayer?.connected ?? false,
       relation,
+      isPublic,
+      camp: p.camp ?? roleCamp,
+      converted: p.camp !== null && roleCamp !== null && p.camp !== roleCamp,
+      revived: p.alive && revived.has(p.id),
     };
   });
 }
@@ -144,6 +173,10 @@ export interface TallyRow {
   readonly target: PlayerId;
   readonly count: number;
   readonly voters: readonly PlayerId[];
+  /** Total pondéré : poids du rôle (si la vue le révèle), sinon 1. */
+  readonly weighted: number;
+  /** Votants dont le poids est supérieur à 1. */
+  readonly doubleVoters: readonly PlayerId[];
 }
 
 export interface VoteTally {
@@ -153,7 +186,10 @@ export interface VoteTally {
   readonly pending: readonly PlayerId[];
 }
 
-/** Décompte public d'après `view.votes` ; `null` hors du jour. Plus votés d'abord. */
+/**
+ * Décompte public d'après `view.votes` ; `null` hors du jour. Plus pondérés d'abord ; le poids
+ * n'est connu que pour les rôles que la vue révèle.
+ */
 export function voteTally(view: PlayerView): VoteTally | null {
   const { votes } = view;
   if (votes === null) return null;
@@ -165,9 +201,19 @@ export function voteTally(view: PlayerView): VoteTally | null {
     if (target === null) blanks.push(p.id);
     else byTarget.set(target, [...(byTarget.get(target) ?? []), p.id]);
   }
+  const weightOf = (id: PlayerId): number => {
+    const role = view.players.find((p) => p.id === id)?.role ?? null;
+    return role === null ? 1 : (ROLES[role].voteWeight ?? 1);
+  };
   const rows = [...byTarget]
-    .map(([target, voters]) => ({ target, count: voters.length, voters }))
-    .sort((a, b) => b.count - a.count);
+    .map(([target, voters]) => ({
+      target,
+      count: voters.length,
+      voters,
+      weighted: voters.reduce((sum, id) => sum + weightOf(id), 0),
+      doubleVoters: voters.filter((id) => weightOf(id) > 1),
+    }))
+    .sort((a, b) => b.weighted - a.weighted || b.count - a.count);
   const pending = view.players
     .filter((p) => p.alive && !Object.hasOwn(votes, p.id))
     .map((p) => p.id);
@@ -195,6 +241,36 @@ export function potionState(view: PlayerView): PotionState {
     poisonSpent: view.you.roleState['poisonUsed'] === true,
     victimsToSave: (view.attacks?.length ?? 0) > 0,
   };
+}
+
+export type PowerStatus = 'ready' | 'spent' | 'declared';
+
+interface PowerKeys {
+  /** Clé de roleState qui passe à vrai quand le pouvoir est épuisé. */
+  readonly spent: string;
+  /** Clé qui porte la manche d'une déclaration (Tempérance). */
+  readonly declaredRound?: string;
+}
+
+/** Quelle clé de `roleState` porte la ressource de chaque rôle (présentation seulement). */
+const POWER_KEYS: Readonly<Partial<Record<RoleId, PowerKeys>>> = {
+  HIEROPHANT: { spent: 'conversionUsed' },
+  JUDGEMENT: { spent: 'revivalUsed' },
+  TEMPERANCE: { spent: 'annulUsed', declaredRound: 'annulRound' },
+  CHARIOT: { spent: 'shieldUsed' },
+  STRENGTH: { spent: 'resisted' },
+};
+
+/** État du pouvoir à usage unique du joueur, `null` pour un rôle sans ressource. */
+export function powerStatus(view: PlayerView): PowerStatus | null {
+  const keys = POWER_KEYS[view.you.role];
+  if (keys === undefined) return null;
+  const { roleState } = view.you;
+  if (roleState[keys.spent] === true) return 'spent';
+  if (keys.declaredRound !== undefined && roleState[keys.declaredRound] === view.round) {
+    return 'declared';
+  }
+  return 'ready';
 }
 
 /** Un choix en toutes lettres : cibles puis options, ou « Aucun choix ». */
@@ -293,11 +369,8 @@ export interface NightDeath {
   readonly cause: DeathCause;
 }
 
-/**
- * Morts annoncées à l'aube : celles des événements entre le dernier début de nuit et le début du
- * jour courant. `[]` si personne n'est mort, `null` hors du jour. Les pseudos viennent du salon.
- */
-export function nightDeaths(view: PlayerView): readonly NightDeath[] | null {
+/** Événements entre le dernier début de nuit et le début du jour courant ; `null` hors du jour. */
+function dawnEvents(view: PlayerView): readonly GameEvent[] | null {
   if (view.phase !== 'day') return null;
   const { events } = view;
   let start = 0;
@@ -308,13 +381,57 @@ export function nightDeaths(view: PlayerView): readonly NightDeath[] | null {
       break;
     }
   }
-  const out: NightDeath[] = [];
+  let end = events.length;
   for (let i = start; i < events.length; i += 1) {
     const event = events[i];
-    if (event?.kind === 'phaseStarted' && event.phase === 'day') break;
-    if (event?.kind === 'death') {
-      out.push({ player: event.player, role: event.role, cause: event.cause });
+    if (event?.kind === 'phaseStarted' && event.phase === 'day') {
+      end = i;
+      break;
     }
   }
-  return out;
+  return events.slice(start, end);
+}
+
+/**
+ * Morts annoncées à l'aube : celles des événements entre le dernier début de nuit et le début du
+ * jour courant. `[]` si personne n'est mort, `null` hors du jour. Les pseudos viennent du salon.
+ */
+export function nightDeaths(view: PlayerView): readonly NightDeath[] | null {
+  const events = dawnEvents(view);
+  if (events === null) return null;
+  return events.flatMap((e) =>
+    e.kind === 'death' ? [{ player: e.player, role: e.role, cause: e.cause }] : [],
+  );
+}
+
+/** Ressuscités de l'aube (même fenêtre que `nightDeaths`) ; `null` hors du jour. */
+export function nightRevivals(view: PlayerView): readonly PlayerId[] | null {
+  const events = dawnEvents(view);
+  if (events === null) return null;
+  return events.flatMap((e) => (e.kind === 'revived' ? [e.player] : []));
+}
+
+/** Rôle solitaire qui donne chaque victoire (`null` : victoire d'un camp ou de personne). */
+export const SOLO_WINNER_ROLES: Readonly<Record<Winner, RoleId | null>> = {
+  village: null,
+  wolves: null,
+  lovers: null,
+  hangedMan: 'HANGED_MAN',
+  devil: 'DEVIL',
+  none: null,
+};
+
+/** Le vainqueur solitaire de la vue finale : son rôle et ses porteurs ; `null` sinon. */
+export function soloWinner(
+  view: PlayerView,
+): { role: RoleId; players: readonly PlayerId[] } | null {
+  if (view.winner === null) return null;
+  const role = SOLO_WINNER_ROLES[view.winner];
+  if (role === null) return null;
+  return { role, players: view.players.filter((p) => p.role === role).map((p) => p.id) };
+}
+
+/** Camp d'allégeance de soi, tel que la vue le donne. */
+export function ownCamp(view: PlayerView): Camp | null {
+  return view.players.find((p) => p.id === view.you.id)?.camp ?? null;
 }

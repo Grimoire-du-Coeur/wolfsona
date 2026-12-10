@@ -7,6 +7,7 @@ import type {
   DeathCause,
   GameEvent,
   Locale,
+  PlayerId,
   PlayerView,
   RoleId,
   Winner,
@@ -85,10 +86,18 @@ export const EVENT_KEYS: Readonly<Record<GameEvent['kind'], MessageKey>> = {
   death: 'event.death',
   noElimination: 'event.noElimination',
   inspection: 'event.inspection',
+  revived: 'event.revived',
+  fortune: 'event.fortune',
   linked: 'event.linked',
   bonded: 'event.bonded',
+  attackSurvived: 'event.attackSurvived',
   glimpse: 'event.glimpse',
   wolvesChoice: 'event.wolvesChoice',
+  composition: 'event.composition',
+  verdict: 'event.verdictJust',
+  roleRevealed: 'event.roleRevealed',
+  converted: 'event.converted',
+  sentenceLifted: 'event.sentenceLifted',
   gameOver: 'event.gameOver',
 };
 
@@ -103,6 +112,8 @@ export const WINNER_KEYS: Readonly<Record<Winner, MessageKey>> = {
   village: 'winner.village',
   wolves: 'winner.wolves',
   lovers: 'winner.lovers',
+  hangedMan: 'winner.hangedMan',
+  devil: 'winner.devil',
   none: 'winner.none',
 };
 
@@ -128,6 +139,33 @@ export const CHANNEL_KEYS: Readonly<Record<ChatChannel, MessageKey>> = {
 export const OPTION_KEYS: Readonly<Record<ActionOption, MessageKey>> = {
   peek: 'option.peek',
   save: 'option.save',
+  annul: 'option.annul',
+};
+
+/** Aide d'action de chaque rôle qui agit (nuit, dernier souffle ou jour), `null` pour les autres. */
+export const ACTION_HELP_KEYS: Readonly<Record<RoleId, MessageKey | null>> = {
+  FOOL: null,
+  MAGICIAN: 'help.magician',
+  PRIESTESS: 'help.priestess',
+  EMPRESS: 'help.empress',
+  EMPEROR: null,
+  HIEROPHANT: 'help.hierophant',
+  LOVERS: 'help.lovers',
+  CHARIOT: null,
+  JUSTICE: null,
+  HERMIT: 'help.hermit',
+  FORTUNE: 'help.fortune',
+  STRENGTH: null,
+  HANGED_MAN: null,
+  DEATH: 'help.death',
+  TEMPERANCE: 'help.temperance',
+  DEVIL: 'help.devil',
+  TOWER: 'game.deathHelp',
+  STAR: 'help.star',
+  MOON: 'help.moon',
+  SUN: 'help.sun',
+  JUDGEMENT: 'help.judgement',
+  WORLD: null,
 };
 
 export const CONNECTION_KEYS: Readonly<Record<ConnectionState, MessageKey>> = {
@@ -158,8 +196,24 @@ export function roleDescription(locale: Locale, role: RoleId): string {
   return ROLE_TEXTS[locale][ROLES[role].i18nKey] ?? '';
 }
 
+/** Noms d'arcanes dans l'ordre reçu ; les doublons sont regroupés (« nom ×2 »). */
+function composition(locale: Locale, roles: readonly RoleId[]): string {
+  const counts = new Map<RoleId, number>();
+  for (const role of roles) counts.set(role, (counts.get(role) ?? 0) + 1);
+  return [...counts]
+    .map(([role, count]) =>
+      count > 1 ? `${roleName(locale, role)} ×${String(count)}` : roleName(locale, role),
+    )
+    .join(', ');
+}
+
 /** Une phrase pour un événement du journal. Les pseudos viennent du salon. */
-export function formatEvent(locale: Locale, event: GameEvent, lobby: LobbyInfo | null): string {
+export function formatEvent(
+  locale: Locale,
+  event: GameEvent,
+  lobby: LobbyInfo | null,
+  selfId: PlayerId | null,
+): string {
   const name = (id: string): string => playerName(lobby, id) ?? t(locale, 'player.unknown');
   const key = EVENT_KEYS[event.kind];
   switch (event.kind) {
@@ -181,6 +235,29 @@ export function formatEvent(locale: Locale, event: GameEvent, lobby: LobbyInfo |
         target: name(event.target),
         camp: t(locale, CAMP_KEYS[event.camp]),
       });
+    case 'revived':
+      return t(locale, key, { player: name(event.player) });
+    case 'fortune':
+      return t(locale, key, { power: roleName(locale, event.power) });
+    case 'attackSurvived':
+      return t(locale, event.player === selfId ? 'event.attackSurvivedSelf' : key, {
+        player: name(event.player),
+      });
+    case 'composition':
+      return t(locale, key, { roles: composition(locale, event.roles) });
+    case 'verdict':
+      return [
+        t(locale, event.just ? 'event.verdictJust' : 'event.verdictUnjust', {
+          player: name(event.player),
+        }),
+        t(locale, event.wolfVote ? 'event.verdictWolfYes' : 'event.verdictWolfNo'),
+      ].join(' ');
+    case 'roleRevealed':
+      return t(locale, key, { player: name(event.player), role: roleName(locale, event.role) });
+    case 'converted':
+      return t(locale, key, { camp: t(locale, CAMP_KEYS[event.camp]) });
+    case 'sentenceLifted':
+      return t(locale, key, { player: name(event.player) });
     case 'linked':
       return t(locale, key, { a: name(event.players[0]), b: name(event.players[1]) });
     case 'bonded':

@@ -4,8 +4,8 @@
 import type { ClientAction } from '@wolfsona/protocol';
 import type { PlayerId, PlayerView, RoleId } from '@wolfsona/shared';
 
-/** Options d'action de nuit connues du client (`options` de `NightChoice`). */
-export type ActionOption = 'peek' | 'save';
+/** Options d'action connues du client (`options` de `NightChoice`). */
+export type ActionOption = 'peek' | 'save' | 'annul';
 
 export interface ActionForm {
   readonly minTargets: number;
@@ -17,85 +17,80 @@ export interface ActionForm {
   readonly canPass: boolean;
   /** Retire des candidats les joueurs du même rôle que soi (reflet du refus INVALID_TARGET du moteur). */
   readonly excludeSameRole: boolean;
+  /** Les candidats sont les vivants (`alive`) ou les morts (`dead`, Le Jugement). */
+  readonly pool: 'alive' | 'dead';
+  /** Clé de `roleState` dont la valeur est la cible interdite cette nuit (reprise refusée). */
+  readonly repeatKey?: string;
+  /** Clé de `roleState` qui, à `true`, épuise le ciblage. */
+  readonly spentKey?: string;
+  /** Clé de `roleState` qui, à `true`, épuise chaque option. */
+  readonly optionSpentKeys?: Partial<Record<ActionOption, string>>;
 }
 
 export interface RoleForms {
   /** Action de nuit, `null` si le rôle n'agit pas la nuit. */
   readonly night: ActionForm | null;
-  /** Pouvoir de mort (La Tour), `null` sinon. */
+  /** Pouvoir de mort (La Tour, L'Étoile), `null` sinon. */
   readonly death: ActionForm | null;
+  /** Pouvoir de jour (Tempérance), `null` sinon. */
+  readonly day: ActionForm | null;
 }
 
-const NONE: RoleForms = { night: null, death: null };
+const NONE: RoleForms = { night: null, death: null, day: null };
+
+/** Fabrique un formulaire : une cible facultative sur un vivant, sauf indication. */
+function form(
+  min: number,
+  max: number,
+  extra: Partial<Omit<ActionForm, 'minTargets' | 'maxTargets' | 'canPass'>> = {},
+): ActionForm {
+  return {
+    minTargets: min,
+    maxTargets: max,
+    options: [],
+    allowSelf: false,
+    canPass: min === 0,
+    excludeSameRole: false,
+    pool: 'alive',
+    ...extra,
+  };
+}
+
+const night = (f: ActionForm): RoleForms => ({ ...NONE, night: f });
+const death = (f: ActionForm): RoleForms => ({ ...NONE, death: f });
 
 export const ROLE_FORMS: Readonly<Record<RoleId, RoleForms>> = {
   FOOL: NONE,
-  PRIESTESS: {
-    night: {
-      minTargets: 1,
-      maxTargets: 1,
-      options: [],
-      allowSelf: false,
-      canPass: false,
-      excludeSameRole: false,
-    },
-    death: null,
-  },
-  LOVERS: {
-    night: {
-      minTargets: 2,
-      maxTargets: 2,
-      options: [],
-      allowSelf: true,
-      canPass: false,
-      excludeSameRole: false,
-    },
-    death: null,
-  },
-  HERMIT: {
-    night: {
-      minTargets: 0,
-      maxTargets: 0,
-      options: ['peek'],
-      allowSelf: false,
-      canPass: true,
-      excludeSameRole: false,
-    },
-    death: null,
-  },
-  DEATH: {
-    night: {
-      minTargets: 0,
-      maxTargets: 1,
+  MAGICIAN: night(form(0, 1, { allowSelf: true, repeatKey: 'lastVeiled' })),
+  PRIESTESS: night(form(1, 1)),
+  EMPRESS: night(form(0, 1, { allowSelf: true, repeatKey: 'lastProtected' })),
+  EMPEROR: NONE,
+  HIEROPHANT: night(form(0, 1, { spentKey: 'conversionUsed' })),
+  LOVERS: night(form(2, 2, { allowSelf: true })),
+  CHARIOT: NONE,
+  JUSTICE: NONE,
+  HERMIT: night(form(0, 0, { options: ['peek'] })),
+  FORTUNE: night(form(0, 1)),
+  STRENGTH: NONE,
+  HANGED_MAN: NONE,
+  DEATH: night(
+    form(0, 1, {
       options: ['save'],
-      allowSelf: false,
-      canPass: true,
-      excludeSameRole: false,
-    },
-    death: null,
+      spentKey: 'poisonUsed',
+      optionSpentKeys: { save: 'healUsed' },
+    }),
+  ),
+  TEMPERANCE: {
+    ...NONE,
+    day: form(0, 0, { options: ['annul'], optionSpentKeys: { annul: 'annulUsed' } }),
   },
-  MOON: {
-    night: {
-      minTargets: 0,
-      maxTargets: 1,
-      options: [],
-      allowSelf: false,
-      canPass: true,
-      excludeSameRole: true,
-    },
-    death: null,
-  },
-  TOWER: {
-    night: null,
-    death: {
-      minTargets: 0,
-      maxTargets: 1,
-      options: [],
-      allowSelf: false,
-      canPass: true,
-      excludeSameRole: false,
-    },
-  },
+  DEVIL: night(form(0, 1)),
+  TOWER: death(form(0, 1)),
+  STAR: death(form(0, 1)),
+  MOON: night(form(0, 1, { excludeSameRole: true })),
+  SUN: night(form(0, 1, { repeatKey: 'lit' })),
+  JUDGEMENT: night(form(0, 1, { pool: 'dead', spentKey: 'revivalUsed' })),
+  WORLD: NONE,
 };
 
 /** Le vote du jour : une cible ou `null` (vote blanc, le « passer » du vote). */
@@ -106,6 +101,7 @@ export const VOTE_FORM: ActionForm = {
   allowSelf: false,
   canPass: true,
   excludeSameRole: false,
+  pool: 'alive',
 };
 
 export type PromptKind = 'night' | 'vote' | 'deathAction';
@@ -132,14 +128,39 @@ export function currentPrompt(view: PlayerView): ActionPrompt | null {
 }
 
 /**
- * C1 : candidats = joueurs vivants, soi exclu sauf indication, et sans les joueurs du même rôle
- * si le formulaire le demande. Le serveur valide le reste.
+ * C1 : candidats = vivants (ou morts pour `pool: 'dead'`), soi exclu sauf indication, et sans les
+ * joueurs du même rôle si le formulaire le demande. Le serveur valide le reste.
  */
 export function candidates(view: PlayerView, form: ActionForm): readonly PlayerId[] {
+  const wantAlive = form.pool === 'alive';
   return view.players
-    .filter((p) => p.alive && (form.allowSelf || p.id !== view.you.id))
+    .filter((p) => p.alive === wantAlive && (form.allowSelf || p.id !== view.you.id))
     .filter((p) => !(form.excludeSameRole && p.role !== null && p.role === view.you.role))
     .map((p) => p.id);
+}
+
+/** La cible interdite cette nuit (reprise refusée), lue dans le `roleState` du joueur. */
+export function blockedTarget(view: PlayerView, form: ActionForm): PlayerId | null {
+  if (form.repeatKey === undefined) return null;
+  const value = view.you.roleState[form.repeatKey];
+  return typeof value === 'string' ? value : null;
+}
+
+/** Le ciblage du formulaire est-il épuisé ? (présentation ; le serveur reste juge) */
+export function isSpent(view: PlayerView, form: ActionForm): boolean {
+  return form.spentKey !== undefined && view.you.roleState[form.spentKey] === true;
+}
+
+/** Cette option est-elle épuisée ? (présentation ; le serveur reste juge) */
+export function isOptionSpent(view: PlayerView, form: ActionForm, option: ActionOption): boolean {
+  const key = form.optionSpentKeys?.[option];
+  return key !== undefined && view.you.roleState[key] === true;
+}
+
+/** Le pouvoir de jour du rôle, s'il est vivant et que c'est le jour. */
+export function dayPower(view: PlayerView): ActionForm | null {
+  if (view.phase !== 'day' || !view.you.alive) return null;
+  return ROLE_FORMS[view.you.role].day;
 }
 
 /** C3 : passer = aucune cible, aucune option. */

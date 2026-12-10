@@ -1,69 +1,124 @@
 // Garde-fou de test uniquement : le code du client, lui, n'importe jamais HANDLERS.
 // eslint-disable-next-line no-restricted-imports
-import { HANDLERS, ROLES, ROLE_IDS } from '@wolfsona/shared';
+import { HANDLERS, ROLE_IDS, type PlayerView, type RoleId } from '@wolfsona/shared';
 import { describe, expect, it } from 'vitest';
 import {
   ROLE_FORMS,
+  type ActionForm,
+  type ActionOption,
   VOTE_FORM,
+  blockedTarget,
   buildAction,
   candidates,
   currentPrompt,
+  dayPower,
+  isOptionSpent,
   isSelectionComplete,
+  isSpent,
   passAction,
 } from './actionForms.js';
 import { makeView, viewAs } from './fixtures.js';
 
+type Expected = {
+  slot: 'night' | 'death' | 'day';
+  min: number;
+  max: number;
+  self?: boolean;
+  pool?: 'alive' | 'dead';
+  options?: readonly ActionOption[];
+  repeatKey?: string;
+  spentKey?: string;
+  optionSpentKeys?: Partial<Record<ActionOption, string>>;
+  sameRole?: boolean;
+};
+
+const EXPECTED: Readonly<Partial<Record<RoleId, Expected>>> = {
+  MAGICIAN: { slot: 'night', min: 0, max: 1, self: true, repeatKey: 'lastVeiled' },
+  PRIESTESS: { slot: 'night', min: 1, max: 1 },
+  EMPRESS: { slot: 'night', min: 0, max: 1, self: true, repeatKey: 'lastProtected' },
+  HIEROPHANT: { slot: 'night', min: 0, max: 1, spentKey: 'conversionUsed' },
+  LOVERS: { slot: 'night', min: 2, max: 2, self: true },
+  HERMIT: { slot: 'night', min: 0, max: 0, options: ['peek'] },
+  FORTUNE: { slot: 'night', min: 0, max: 1 },
+  DEATH: {
+    slot: 'night',
+    min: 0,
+    max: 1,
+    options: ['save'],
+    spentKey: 'poisonUsed',
+    optionSpentKeys: { save: 'healUsed' },
+  },
+  TEMPERANCE: {
+    slot: 'day',
+    min: 0,
+    max: 0,
+    options: ['annul'],
+    optionSpentKeys: { annul: 'annulUsed' },
+  },
+  DEVIL: { slot: 'night', min: 0, max: 1 },
+  TOWER: { slot: 'death', min: 0, max: 1 },
+  STAR: { slot: 'death', min: 0, max: 1 },
+  MOON: { slot: 'night', min: 0, max: 1, sameRole: true },
+  SUN: { slot: 'night', min: 0, max: 1, repeatKey: 'lit' },
+  JUDGEMENT: { slot: 'night', min: 0, max: 1, pool: 'dead', spentKey: 'revivalUsed' },
+};
+
 describe('ROLE_FORMS', () => {
-  it('couvre chaque rôle, et seulement ceux qui agissent la nuit ont une action de nuit', () => {
+  it('couvre les 22 rôles', () => {
+    expect(ROLE_IDS).toHaveLength(22);
     expect(Object.keys(ROLE_FORMS).sort()).toEqual([...ROLE_IDS].sort());
-    for (const role of ROLE_IDS) {
-      expect(ROLE_FORMS[role].night !== null).toBe(ROLES[role].nightPriority !== undefined);
-    }
   });
 
-  it('reste aligné sur le registre et les gestionnaires de shared (garde-fou)', () => {
-    expect(Object.keys(ROLE_FORMS).sort()).toEqual(Object.keys(ROLES).sort());
-    expect(Object.keys(HANDLERS).sort()).toEqual(Object.keys(ROLES).sort());
+  it('garde-fou : chaque formulaire existe si et seulement si le gestionnaire existe', () => {
     for (const role of ROLE_IDS) {
-      const hasNightStep =
-        ROLES[role].nightPriority !== undefined || HANDLERS[role].night !== undefined;
-      expect(ROLE_FORMS[role].night !== null, `${role} : nuit`).toBe(hasNightStep);
-      expect(ROLE_FORMS[role].death !== null, `${role} : mort`).toBe(
-        HANDLERS[role].onDeath !== undefined,
-      );
-    }
-  });
-
-  it('passer n’est permis que si zéro cible est acceptée (C3)', () => {
-    for (const role of ROLE_IDS) {
-      for (const form of [ROLE_FORMS[role].night, ROLE_FORMS[role].death]) {
-        if (form !== null) expect(form.canPass).toBe(form.minTargets === 0);
+      const forms = ROLE_FORMS[role];
+      expect(forms.night !== null, `${role} : nuit`).toBe(HANDLERS[role].night !== undefined);
+      expect(forms.death !== null, `${role} : mort`).toBe(HANDLERS[role].onDeath !== undefined);
+      expect(forms.day !== null, `${role} : jour`).toBe(HANDLERS[role].day !== undefined);
+      for (const f of [forms.night, forms.death, forms.day]) {
+        if (f !== null) expect(f.canPass, role).toBe(f.minTargets === 0);
       }
     }
-    expect(ROLE_FORMS.PRIESTESS.night?.canPass).toBe(false);
-    expect(ROLE_FORMS.LOVERS.night?.canPass).toBe(false);
-    for (const role of ['MOON', 'HERMIT', 'DEATH'] as const) {
-      expect(ROLE_FORMS[role].night?.canPass).toBe(true);
-    }
-    expect(ROLE_FORMS.TOWER.death?.canPass).toBe(true);
   });
 
-  it('reprend les valeurs des gestionnaires', () => {
-    expect(ROLE_FORMS.PRIESTESS.night).toMatchObject({
-      minTargets: 1,
-      maxTargets: 1,
-      allowSelf: false,
-    });
-    expect(ROLE_FORMS.LOVERS.night).toMatchObject({
-      minTargets: 2,
-      maxTargets: 2,
-      allowSelf: true,
-    });
-    expect(ROLE_FORMS.HERMIT.night).toMatchObject({ maxTargets: 0, options: ['peek'] });
-    expect(ROLE_FORMS.DEATH.night).toMatchObject({ maxTargets: 1, options: ['save'] });
-    expect(ROLE_FORMS.MOON.night).toMatchObject({ maxTargets: 1, options: [] });
-    expect(ROLE_FORMS.TOWER.death).toMatchObject({ maxTargets: 1 });
-    expect(ROLE_FORMS.FOOL).toEqual({ night: null, death: null });
+  it('reprend rôle par rôle les valeurs de handlers.ts', () => {
+    for (const role of ROLE_IDS) {
+      const exp = EXPECTED[role];
+      const forms = ROLE_FORMS[role];
+      if (exp === undefined) {
+        expect(forms, role).toEqual({ night: null, death: null, day: null });
+        continue;
+      }
+      const others = (['night', 'death', 'day'] as const).filter((k) => k !== exp.slot);
+      for (const k of others) expect(forms[k], `${role}.${k}`).toBeNull();
+      const f = forms[exp.slot];
+      expect(f, role).toEqual({
+        minTargets: exp.min,
+        maxTargets: exp.max,
+        options: exp.options ?? [],
+        allowSelf: exp.self ?? false,
+        canPass: exp.min === 0,
+        excludeSameRole: exp.sameRole ?? false,
+        pool: exp.pool ?? 'alive',
+        ...(exp.repeatKey === undefined ? {} : { repeatKey: exp.repeatKey }),
+        ...(exp.spentKey === undefined ? {} : { spentKey: exp.spentKey }),
+        ...(exp.optionSpentKeys === undefined ? {} : { optionSpentKeys: exp.optionSpentKeys }),
+      });
+    }
+  });
+
+  it('les sept rôles passifs n’ont aucun formulaire', () => {
+    for (const role of [
+      'FOOL',
+      'EMPEROR',
+      'CHARIOT',
+      'JUSTICE',
+      'STRENGTH',
+      'HANGED_MAN',
+      'WORLD',
+    ] as const) {
+      expect(ROLE_FORMS[role]).toEqual({ night: null, death: null, day: null });
+    }
   });
 });
 
@@ -107,10 +162,10 @@ describe('candidats (C1)', () => {
     const priestess = ROLE_FORMS.PRIESTESS.night;
     const v = viewAs('PRIESTESS', {
       players: [
-        { id: 'p1', alive: true, role: 'PRIESTESS' },
-        { id: 'p2', alive: true, role: 'PRIESTESS' },
-        { id: 'p3', alive: true, role: null },
-        { id: 'p4', alive: false, role: null },
+        { id: 'p1', alive: true, role: 'PRIESTESS', camp: null },
+        { id: 'p2', alive: true, role: 'PRIESTESS', camp: null },
+        { id: 'p3', alive: true, role: null, camp: null },
+        { id: 'p4', alive: false, role: null, camp: null },
       ],
     });
     expect(priestess && candidates(v, priestess)).toEqual(['p2', 'p3']);
@@ -119,11 +174,11 @@ describe('candidats (C1)', () => {
     const moon = ROLE_FORMS.MOON.night;
     const v = viewAs('MOON', {
       players: [
-        { id: 'p1', alive: true, role: 'MOON' },
-        { id: 'p2', alive: true, role: 'MOON' },
-        { id: 'p3', alive: true, role: null },
-        { id: 'p4', alive: true, role: null },
-        { id: 'p5', alive: false, role: null },
+        { id: 'p1', alive: true, role: 'MOON', camp: null },
+        { id: 'p2', alive: true, role: 'MOON', camp: null },
+        { id: 'p3', alive: true, role: null, camp: null },
+        { id: 'p4', alive: true, role: null, camp: null },
+        { id: 'p5', alive: false, role: null, camp: null },
       ],
     });
     expect(moon && candidates(v, moon)).toEqual(['p3', 'p4']);
@@ -137,6 +192,77 @@ describe('candidats (C1)', () => {
       }
     }
     expect(VOTE_FORM.excludeSameRole).toBe(false);
+  });
+});
+
+describe('candidats, réserve et gardes', () => {
+  const rs = (roleState: Record<string, unknown>): PlayerView =>
+    viewAs('JUDGEMENT', {
+      you: { id: 'p1', role: 'JUDGEMENT', alive: true, roleState },
+      players: [
+        { id: 'p1', alive: true, role: 'JUDGEMENT', camp: null },
+        { id: 'p2', alive: true, role: null, camp: null },
+        { id: 'p3', alive: false, role: null, camp: null },
+        { id: 'p4', alive: false, role: null, camp: null },
+      ],
+    });
+  const judgement = ROLE_FORMS.JUDGEMENT.night as ActionForm;
+  const death = ROLE_FORMS.DEATH.night as ActionForm;
+
+  it('pool dead : les morts seulement', () => {
+    expect(candidates(rs({}), judgement)).toEqual(['p3', 'p4']);
+  });
+  it('pool dead : soi mort est exclu', () => {
+    const v = viewAs('JUDGEMENT', {
+      you: { id: 'p3', role: 'JUDGEMENT', alive: false, roleState: {} },
+      players: [
+        { id: 'p2', alive: true, role: null, camp: null },
+        { id: 'p3', alive: false, role: 'JUDGEMENT', camp: null },
+        { id: 'p4', alive: false, role: null, camp: null },
+      ],
+    });
+    expect(candidates(v, judgement)).toEqual(['p4']);
+  });
+  it('blockedTarget', () => {
+    const empress = ROLE_FORMS.EMPRESS.night as ActionForm;
+    expect(blockedTarget(rs({ lastProtected: 'p2' }), empress)).toBe('p2');
+    expect(blockedTarget(rs({ lastProtected: null }), empress)).toBeNull();
+    expect(blockedTarget(rs({}), empress)).toBeNull();
+    expect(blockedTarget(rs({ lastProtected: 'p2' }), judgement)).toBeNull();
+  });
+  it('isSpent', () => {
+    expect(isSpent(rs({ revivalUsed: true }), judgement)).toBe(true);
+    expect(isSpent(rs({ revivalUsed: false }), judgement)).toBe(false);
+    expect(isSpent(rs({}), judgement)).toBe(false);
+    expect(isSpent(rs({ revivalUsed: true }), ROLE_FORMS.PRIESTESS.night as ActionForm)).toBe(
+      false,
+    );
+  });
+  it('isOptionSpent', () => {
+    expect(isOptionSpent(rs({ healUsed: true }), death, 'save')).toBe(true);
+    expect(isOptionSpent(rs({ poisonUsed: true }), death, 'save')).toBe(false);
+    expect(isOptionSpent(rs({ healUsed: true }), death, 'peek')).toBe(false);
+    expect(isSpent(rs({ poisonUsed: true }), death)).toBe(true);
+  });
+});
+
+describe('dayPower', () => {
+  const temperance = (o: Partial<PlayerView> & { alive?: boolean } = {}): PlayerView =>
+    viewAs('TEMPERANCE', {
+      phase: 'day',
+      you: { id: 'p1', role: 'TEMPERANCE', alive: o.alive ?? true, roleState: {} },
+      ...(o.phase === undefined ? {} : { phase: o.phase }),
+    });
+  it('vivant, de jour : le formulaire du rôle', () => {
+    expect(dayPower(temperance())).toBe(ROLE_FORMS.TEMPERANCE.day);
+  });
+  it('mort, de nuit ou sans pouvoir de jour : rien', () => {
+    expect(dayPower(temperance({ alive: false }))).toBeNull();
+    expect(dayPower(temperance({ phase: 'night' }))).toBeNull();
+    expect(dayPower(viewAs('PRIESTESS', { phase: 'day' }))).toBeNull();
+  });
+  it('le jour rend toujours le vote', () => {
+    expect(currentPrompt(temperance())?.kind).toBe('vote');
   });
 });
 

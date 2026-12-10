@@ -21,12 +21,17 @@ export function PlayerList(props: { readonly view: PlayerView }) {
             {row.isHost ? <span class="tag">{t('common.host')}</span> : null}
             {row.relation === 'lover' ? <span class="tag">{t('player.lover')}</span> : null}
             {row.relation === 'ally' ? <span class="tag">{t('player.ally')}</span> : null}
+            {row.isPublic && row.alive ? (
+              <span class="tag tag--public">{t('player.public')}</span>
+            ) : null}
+            {row.revived ? <span class="tag tag--revived">{t('player.revived')}</span> : null}
+            {row.converted ? <span class="tag tag--converted">{t('player.converted')}</span> : null}
             <span class="prow__state">{row.alive ? t('player.alive') : t('player.dead')}</span>
             {row.alive && !row.connected ? (
               <span class="presence presence--off">{t('lobby.disconnected')}</span>
             ) : null}
             {row.role !== null ? (
-              <RoleChip role={row.role} />
+              <RoleChip role={row.role} camp={row.camp} />
             ) : row.alive ? (
               <span class="prow__hidden">{t('game.hiddenRole')}</span>
             ) : null}

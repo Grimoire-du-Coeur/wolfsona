@@ -12,6 +12,7 @@ import {
   isHost,
   missingPlayers,
   playerName,
+  publicRoles,
   remainingMs,
   revealedRole,
 } from './selectors.js';
@@ -83,6 +84,14 @@ describe('chat (C5)', () => {
     expect(defaultChannel(view)).toBe('wolves');
   });
 
+  it('le Bateleur et le Diable n’ont pas le chat des loups', () => {
+    for (const role of ['MAGICIAN', 'DEVIL'] as const) {
+      const view = viewAs(role, { phase: 'night' });
+      expect(channels(stateWith({ view }))).toEqual(['public:r']);
+      expect(defaultChannel(view)).toBe('public');
+    }
+  });
+
   it('un mort a le canal des morts, pas le public', () => {
     const view = makeView({
       phase: 'day',
@@ -108,6 +117,20 @@ describe('chat (C5)', () => {
     });
     expect(channels(state)).toEqual(['public:w', 'wolves:r', 'dead:r']);
     expect(chatOf(state, 'wolves').map((m) => m.id)).toEqual(['a']);
+  });
+});
+
+describe('publicRoles', () => {
+  it('rôles révélés et morts', () => {
+    const view = makeView({
+      events: [
+        { kind: 'roleRevealed', player: 'p2', role: 'EMPEROR' },
+        { kind: 'death', player: 'p3', role: 'MOON', cause: 'vote' },
+        { kind: 'glimpse', player: 'p1' },
+      ],
+    });
+    expect([...publicRoles(view)]).toEqual(['p2', 'p3']);
+    expect(publicRoles(makeView()).size).toBe(0);
   });
 });
 

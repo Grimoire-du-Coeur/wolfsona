@@ -36,7 +36,16 @@ const oneOf =
 const isRoleId = (v: unknown): v is RoleId => isStr(v) && Object.hasOwn(ROLES, v);
 const isCamp = oneOf<Camp>(['village', 'wolves', 'solo']);
 const isCause = oneOf<DeathCause>(['night', 'vote', 'grief', 'ability']);
-const isWinner = oneOf<Winner>(['village', 'wolves', 'lovers', 'none']);
+/** Table exhaustive : le compilateur force l'ajout de tout futur `Winner`. */
+const WINNERS: Readonly<Record<Winner, true>> = {
+  village: true,
+  wolves: true,
+  lovers: true,
+  hangedMan: true,
+  devil: true,
+  none: true,
+};
+const isWinner = oneOf<Winner>(Object.keys(WINNERS) as Winner[]);
 const isPhase = oneOf<PlayerView['phase']>(['night', 'day', 'deathTriggers', 'ended']);
 const isChannel = oneOf<ChatChannel>(['public', 'wolves', 'dead']);
 const isStatus = oneOf<RoomStatus>(['lobby', 'playing', 'ended']);
@@ -67,6 +76,10 @@ function parseVotes(v: unknown): Record<string, string | null> | null {
   return Object.fromEntries(Object.entries(wrapped).map(([k, w]) => [k, w.value]));
 }
 
+/**
+ * Un événement inconnu ou mal formé renvoie `null`, et `parseView` refuse alors la vue entière :
+ * mieux vaut ignorer la trame que d'afficher un état que le client ne comprend pas.
+ */
 function parseEvent(v: unknown): GameEvent | null {
   if (!isRecord(v)) return null;
   switch (v['kind']) {
@@ -105,6 +118,30 @@ function parseEvent(v: unknown): GameEvent | null {
       const { target } = v;
       return target === null || isStr(target) ? { kind: 'wolvesChoice', target } : null;
     }
+    case 'revived':
+      return isStr(v['player']) ? { kind: 'revived', player: v['player'] } : null;
+    case 'fortune':
+      return isRoleId(v['power']) ? { kind: 'fortune', power: v['power'] } : null;
+    case 'attackSurvived':
+      return isStr(v['player']) ? { kind: 'attackSurvived', player: v['player'] } : null;
+    case 'composition': {
+      const { roles } = v;
+      return Array.isArray(roles) && roles.every(isRoleId) ? { kind: 'composition', roles } : null;
+    }
+    case 'verdict': {
+      const { player, just, wolfVote } = v;
+      return isStr(player) && isBool(just) && isBool(wolfVote)
+        ? { kind: 'verdict', player, just, wolfVote }
+        : null;
+    }
+    case 'roleRevealed': {
+      const { player, role } = v;
+      return isStr(player) && isRoleId(role) ? { kind: 'roleRevealed', player, role } : null;
+    }
+    case 'converted':
+      return isCamp(v['camp']) ? { kind: 'converted', camp: v['camp'] } : null;
+    case 'sentenceLifted':
+      return isStr(v['player']) ? { kind: 'sentenceLifted', player: v['player'] } : null;
     case 'gameOver':
       return isWinner(v['winner']) ? { kind: 'gameOver', winner: v['winner'] } : null;
     default:
@@ -114,10 +151,11 @@ function parseEvent(v: unknown): GameEvent | null {
 
 function parseSummary(v: unknown): PlayerSummary | null {
   if (!isRecord(v)) return null;
-  const { id, alive, role } = v;
+  const { id, alive, role, camp } = v;
   if (!isStr(id) || !isBool(alive)) return null;
-  if (role === null) return { id, alive, role: null };
-  return isRoleId(role) ? { id, alive, role } : null;
+  if (camp !== null && !isCamp(camp)) return null;
+  if (role === null) return { id, alive, role: null, camp };
+  return isRoleId(role) ? { id, alive, role, camp } : null;
 }
 
 function parseNightChoice(v: unknown): NightChoice | null {

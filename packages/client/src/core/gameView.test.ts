@@ -9,13 +9,18 @@ import {
   freshEventStart,
   isChatError,
   nightDeaths,
+  nightRevivals,
+  ownCamp,
   ownVote,
   pendingChoiceOf,
   phaseSignature,
   phaseTitle,
   playerRows,
   potionState,
+  powerStatus,
   readOnlyReason,
+  SOLO_WINNER_ROLES,
+  soloWinner,
   spokenEvents,
   themeOf,
   voteTally,
@@ -23,11 +28,11 @@ import {
 import { makeLobby, makeView, stateWith, viewAs } from './fixtures.js';
 
 const six = [
-  { id: 'p1', alive: true, role: 'MOON' as const },
-  { id: 'p2', alive: true, role: 'MOON' as const },
-  { id: 'p3', alive: true, role: null },
-  { id: 'p4', alive: false, role: 'DEATH' as const },
-  { id: 'p5', alive: true, role: null },
+  { id: 'p1', alive: true, role: 'MOON' as const, camp: null },
+  { id: 'p2', alive: true, role: 'MOON' as const, camp: null },
+  { id: 'p3', alive: true, role: null, camp: null },
+  { id: 'p4', alive: false, role: 'DEATH' as const, camp: null },
+  { id: 'p5', alive: true, role: null, camp: null },
 ];
 
 describe('themeOf', () => {
@@ -139,11 +144,11 @@ describe('playerRows', () => {
 
 describe('votes', () => {
   const players = [
-    { id: 'p1', alive: true, role: null },
-    { id: 'p2', alive: true, role: null },
-    { id: 'p3', alive: true, role: null },
-    { id: 'p4', alive: true, role: null },
-    { id: 'p5', alive: false, role: null },
+    { id: 'p1', alive: true, role: null, camp: null },
+    { id: 'p2', alive: true, role: null, camp: null },
+    { id: 'p3', alive: true, role: null, camp: null },
+    { id: 'p4', alive: true, role: null, camp: null },
+    { id: 'p5', alive: false, role: null, camp: null },
   ];
   it('null hors du jour', () => {
     expect(voteTally(makeView({ votes: null }))).toBeNull();
@@ -153,8 +158,8 @@ describe('votes', () => {
     const view = makeView({ players, votes: { p1: 'p3', p2: 'p3', p3: null, p5: 'p1' } });
     expect(voteTally(view)).toEqual({
       rows: [
-        { target: 'p3', count: 2, voters: ['p1', 'p2'] },
-        { target: 'p1', count: 1, voters: ['p5'] },
+        { target: 'p3', count: 2, voters: ['p1', 'p2'], weighted: 2, doubleVoters: [] },
+        { target: 'p1', count: 1, voters: ['p5'], weighted: 1, doubleVoters: [] },
       ],
       blanks: ['p3'],
       pending: ['p4'],
@@ -325,5 +330,185 @@ describe('nightDeaths', () => {
     expect(nightDeaths(makeView({ phase: 'day', events: [death('p2')] }))).toEqual([
       { player: 'p2', role: 'MOON', cause: 'night' },
     ]);
+  });
+});
+
+describe('playerRows : publics, convertis, ressuscités', () => {
+  const state = stateWith({ lobby: makeLobby() });
+  const emperor = {
+    id: 'p2',
+    alive: true,
+    role: 'EMPEROR' as const,
+    camp: null,
+  };
+  it('un joueur au rôle public n’est pas un allié', () => {
+    const view = viewAs('MOON', {
+      players: [
+        { id: 'p1', alive: true, role: 'MOON', camp: 'wolves' },
+        emperor,
+        { id: 'p3', alive: true, role: 'MOON', camp: null },
+      ],
+      events: [{ kind: 'roleRevealed', player: 'p2', role: 'EMPEROR' }],
+    });
+    const rows = playerRows(state, view);
+    expect(rows[1]).toMatchObject({ relation: null, isPublic: true, camp: 'village' });
+    expect(rows[2]).toMatchObject({ relation: 'ally', isPublic: false, camp: 'wolves' });
+    expect(rows[0]).toMatchObject({ isPublic: false, converted: false });
+  });
+  it('converti : camp de la vue différent du camp du rôle', () => {
+    const view = viewAs('FOOL', {
+      players: [
+        { id: 'p1', alive: true, role: 'FOOL', camp: 'wolves' },
+        { id: 'p2', alive: true, role: null, camp: null },
+      ],
+    });
+    const rows = playerRows(state, view);
+    expect(rows[0]).toMatchObject({ camp: 'wolves', converted: true });
+    expect(rows[1]).toMatchObject({ camp: null, converted: false, role: null });
+  });
+  it('ressuscité : vivant avec un événement revived ; mort : non', () => {
+    const view = makeView({
+      players: [
+        { id: 'p1', alive: true, role: 'FOOL', camp: 'village' },
+        { id: 'p2', alive: true, role: 'MOON', camp: null },
+        { id: 'p3', alive: false, role: 'MOON', camp: null },
+      ],
+      events: [
+        { kind: 'revived', player: 'p2' },
+        { kind: 'revived', player: 'p3' },
+      ],
+    });
+    expect(playerRows(state, view).map((r) => r.revived)).toEqual([false, true, false]);
+  });
+});
+
+describe('voteTally pondéré', () => {
+  const votes = { p1: 'p3', p2: 'p4', p4: 'p4' };
+  const mk = (emperorRole: 'EMPEROR' | null) =>
+    makeView({
+      players: [
+        { id: 'p1', alive: true, role: emperorRole, camp: null },
+        { id: 'p2', alive: true, role: null, camp: null },
+        { id: 'p3', alive: true, role: null, camp: null },
+        { id: 'p4', alive: true, role: 'FOOL', camp: null },
+      ],
+      votes,
+    });
+  it('Empereur révélé : poids 2', () => {
+    const tally = voteTally(mk('EMPEROR'));
+    expect(tally?.rows[0]).toMatchObject({ target: 'p4', count: 2, weighted: 2 });
+    const rows = voteTally(
+      makeView({
+        players: mk('EMPEROR').players,
+        votes: { p1: 'p3', p2: 'p4' },
+      }),
+    )?.rows;
+    expect(rows?.[0]).toMatchObject({ target: 'p3', count: 1, weighted: 2, doubleVoters: ['p1'] });
+    expect(rows?.[1]).toMatchObject({ target: 'p4', weighted: 1, doubleVoters: [] });
+  });
+  it('Empereur non révélé : poids 1', () => {
+    const rows = voteTally(
+      makeView({ players: mk(null).players, votes: { p1: 'p3', p2: 'p4' } }),
+    )?.rows;
+    expect(rows?.map((r) => r.weighted)).toEqual([1, 1]);
+    expect(rows?.every((r) => r.doubleVoters.length === 0)).toBe(true);
+  });
+});
+
+describe('powerStatus', () => {
+  const as = (
+    role: 'HIEROPHANT' | 'TEMPERANCE' | 'DEATH' | 'FOOL' | 'JUDGEMENT',
+    roleState = {},
+    round = 2,
+  ) => viewAs(role, { round, you: { id: 'p1', role, alive: true, roleState } });
+  it('ready / spent selon la clé du rôle', () => {
+    expect(powerStatus(as('HIEROPHANT'))).toBe('ready');
+    expect(powerStatus(as('HIEROPHANT', { conversionUsed: true }))).toBe('spent');
+    expect(powerStatus(as('JUDGEMENT', { revivalUsed: true }))).toBe('spent');
+    expect(powerStatus(viewAs('CHARIOT', {}))).toBe('ready');
+    expect(
+      powerStatus(
+        viewAs('STRENGTH', {
+          you: { id: 'p1', role: 'STRENGTH', alive: true, roleState: { resisted: true } },
+        }),
+      ),
+    ).toBe('spent');
+  });
+  it('Tempérance : ready, declared (manche courante), spent', () => {
+    expect(powerStatus(as('TEMPERANCE'))).toBe('ready');
+    expect(powerStatus(as('TEMPERANCE', { annulUsed: false, annulRound: 2 }))).toBe('declared');
+    expect(powerStatus(as('TEMPERANCE', { annulRound: 1 }))).toBe('ready');
+    expect(powerStatus(as('TEMPERANCE', { annulUsed: true, annulRound: 2 }))).toBe('spent');
+  });
+  it('null sans ressource, et pour La Mort', () => {
+    expect(powerStatus(as('FOOL'))).toBeNull();
+    expect(powerStatus(as('DEATH', { healUsed: true }))).toBeNull();
+  });
+});
+
+describe('ownCamp', () => {
+  it('camp de soi dans la vue', () => {
+    const view = makeView({ players: [{ id: 'p1', alive: true, role: 'FOOL', camp: 'wolves' }] });
+    expect(ownCamp(view)).toBe('wolves');
+    expect(ownCamp(makeView({ players: [] }))).toBeNull();
+  });
+});
+
+describe('soloWinner', () => {
+  const players = [
+    { id: 'p1', alive: true, role: 'HANGED_MAN' as const, camp: 'solo' as const },
+    { id: 'p2', alive: false, role: 'DEVIL' as const, camp: 'solo' as const },
+    { id: 'p3', alive: true, role: 'FOOL' as const, camp: 'village' as const },
+  ];
+  it('table des rôles solitaires', () => {
+    expect(SOLO_WINNER_ROLES.hangedMan).toBe('HANGED_MAN');
+    expect(SOLO_WINNER_ROLES.devil).toBe('DEVIL');
+    expect(SOLO_WINNER_ROLES.village).toBeNull();
+  });
+  it('pendu, diable, village et partie en cours', () => {
+    expect(soloWinner(makeView({ phase: 'ended', winner: 'hangedMan', players }))).toEqual({
+      role: 'HANGED_MAN',
+      players: ['p1'],
+    });
+    expect(soloWinner(makeView({ phase: 'ended', winner: 'devil', players }))).toEqual({
+      role: 'DEVIL',
+      players: ['p2'],
+    });
+    expect(soloWinner(makeView({ phase: 'ended', winner: 'village', players }))).toBeNull();
+    expect(soloWinner(makeView({ winner: null, players }))).toBeNull();
+  });
+});
+
+describe('nightRevivals', () => {
+  const night = { kind: 'phaseStarted', phase: 'night', round: 1 } as const;
+  const day = { kind: 'phaseStarted', phase: 'day', round: 1 } as const;
+  it('null hors du jour', () => {
+    expect(nightRevivals(makeView({ phase: 'night', events: [night] }))).toBeNull();
+  });
+  it('ressuscités de l’aube seulement', () => {
+    const view = makeView({
+      phase: 'day',
+      events: [
+        { kind: 'revived', player: 'p9' },
+        night,
+        { kind: 'death', player: 'p2', role: 'MOON', cause: 'night' },
+        { kind: 'revived', player: 'p3' },
+        day,
+        { kind: 'revived', player: 'p4' },
+      ],
+    });
+    expect(nightRevivals(view)).toEqual(['p3']);
+    expect(nightDeaths(view)).toEqual([{ player: 'p2', role: 'MOON', cause: 'night' }]);
+  });
+});
+
+describe('actionState : pouvoir épuisé', () => {
+  it('la nuit, un pouvoir épuisé reste un prompt', () => {
+    const view = viewAs('HIEROPHANT', {
+      phase: 'night',
+      yourTurn: true,
+      you: { id: 'p1', role: 'HIEROPHANT', alive: true, roleState: { conversionUsed: true } },
+    });
+    expect(actionState(view).kind).toBe('prompt');
   });
 });
