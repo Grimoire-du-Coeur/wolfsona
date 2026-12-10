@@ -60,6 +60,9 @@ client les traduit.
 
 À valider. Chacun tient en une ligne de code et peut changer sans toucher au reste.
 
+Aucun choix de règle du moteur ou du salon n'est modifié par la partie de test : chaque ligne sera
+rediscutée après elle, avec la grille de [PLAYTEST.md](PLAYTEST.md).
+
 | Situation | Choix actuel |
 |---|---|
 | Fin du vote du jour | Dès que tous les vivants ont voté, le vote est clos : plus personne ne peut changer d'avis. Idem pour l'étape des loups. |
@@ -118,3 +121,7 @@ dans le commentaire en tête de `room.ts`).
 | `playAgain` | Hôte seulement, partie terminée seulement. Mêmes membres (déconnectés compris) et même code ; la partie repart du salon d'attente. **Tout le chat est vidé** : on ne conserve ni messages de loups, ni messages de morts |
 | Minuteur | Une seule échéance par phase ; au `timeout`, une seule résolution, puis l'échéance est réarmée même si le moteur échoue (pas de boucle chaude) |
 | Échéance visible | Une étape de nuit n'est communiquée qu'au joueur dont c'est le tour ; publique le jour et pendant les pouvoirs de mort ; aucune en fin de partie |
+| Clients automatiques (bots) | Un bot est un joueur comme un autre : il suit le seul protocole, doit présenter une `Origin` autorisée et ne lance jamais la partie. Il n'est **pas** signalé comme bot aux autres joueurs. À valider : faut-il un marqueur visible ? |
+| Reprise de session | Après `resume`, l'ordre des messages est : `welcome`, `lobby`, `state` (si une partie existe), puis `chatHistory` |
+| Choix renvoyés | Un vote du jour ou un choix de nuit peut être renvoyé tant que l'étape n'est pas close : le dernier remplace le précédent |
+| Chat `dead` en fin de partie | Reste ouvert aux morts quand la partie est terminée (fermé seulement au salon d'attente) |

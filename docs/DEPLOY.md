@@ -250,6 +250,11 @@ Identiques sur Node et sur Cloudflare :
 | `GET /rooms/:code` | Informations publiques : `code`, `status`, `players` (nombre) ; `404 {"code":"ROOM_NOT_FOUND"}` |
 | `GET /rooms/:code/ws` (Upgrade WebSocket) | Le jeu. L'en-tête `Origin` doit figurer dans `CORS_ORIGINS`, sinon `403` |
 
+Pour jouer la première partie de test sur la version déployée, voir [PLAYTEST.md](PLAYTEST.md). Si
+des bots s'y joignent (`npm run bots`), leur `Origin` (`--origin`, par défaut
+`http://localhost:5173`) doit lui aussi figurer dans `CORS_ORIGINS`, sinon la connexion est
+refusée en `403`. Pas de bots contre la production sans l'accord du mainteneur.
+
 ## Assets
 
 Déposer les cartes dans `assets/arcanes/` là où le client statique est servi (à définir avec
