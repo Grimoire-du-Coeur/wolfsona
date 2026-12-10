@@ -270,3 +270,25 @@ dans le commentaire en tête de `room.ts`).
 | `playAgain` | Hôte seulement, partie terminée seulement. Mêmes membres (déconnectés compris) et même code ; la partie repart du salon d'attente. **Tout le chat est vidé** : on ne conserve ni messages de loups, ni messages de morts |
 | Minuteur | Une seule échéance par phase ; au `timeout`, une seule résolution, puis l'échéance est réarmée même si le moteur échoue (pas de boucle chaude) |
 | Échéance visible | Une étape de nuit n'est communiquée qu'au joueur dont c'est le tour ; publique le jour et pendant les pouvoirs de mort ; aucune en fin de partie |
+
+## Ce que le client ne décide pas
+
+Le client web (`packages/client`) **n'introduit aucune règle**. Il affiche la vue
+(`viewFor`), le salon et le chat que le serveur lui envoie, et il envoie des intentions ; le
+serveur les valide et reste seul juge. Ce qui suit n'est donc pas du moteur : ce sont des
+**choix de présentation** qui ressemblent à des règles, listés ici pour qu'on ne les prenne pas
+pour telles. Chacun est à valider par le mainteneur.
+
+| Sujet | Choix de présentation |
+|---|---|
+| L'aube | Ce n'est **pas une phase du moteur** (les phases restent `night`, `day`, `deathTriggers`, `ended`). C'est un récapitulatif **dérivé des événements de la vue** : les morts (`death`) entre le dernier `phaseStarted` de la nuit et celui du jour courant (`nightDeaths`, dans `core/gameView.ts`). Rien n'est calculé de plus que ce que la vue contient |
+| Révélation du rôle | Un **écran local** « voici ton arcane », montré à la manche 1 tant que le joueur n'a pas accusé réception. L'accusé est **mémorisé dans le navigateur** (`wolfsona.reveal.<CODE>`, avec l'identifiant du joueur) pour ne pas rejouer la révélation à la reprise de session, et effacé au retour au salon. Il n'a **aucun effet sur le minuteur** : le serveur ne sait rien de cet accusé, la nuit avance même si le joueur n'a pas fermé l'écran |
+| Candidats proposés | Les **joueurs vivants**, soi exclu sauf pour le formulaire qui l'autorise (Les Amoureux), et sans les joueurs du même rôle que soi quand le formulaire le demande (loups : aucun allié proposé, reflet du refus `INVALID_TARGET` du moteur). C'est un confort d'affichage : le serveur revalide la cible (`INVALID_TARGET`, `PLAYER_DEAD`, `NOT_YOUR_TURN`...) et son refus est affiché traduit |
+| Canaux de chat | Le client **reflète** les règles du chat ci-dessus (public fermé la nuit, loups vivants la nuit, morts entre eux) pour ne proposer et ne griser que ce qui sera accepté ; il affiche aussi en lecture seule tout canal où un message est arrivé. Le **serveur tranche** : un message refusé revient en `CHAT_CLOSED` ou `CHAT_FORBIDDEN` |
+
+### Questions ouvertes
+
+- Aucune ambiguïté de règle n'a été rencontrée en écrivant le client ; rien n'est tranché ici à
+  la place du moteur. Si le comportement du serveur change pour l'un des quatre points
+  ci-dessus (par exemple le chat des morts en fin de partie), le client devra être aligné : il
+  recopie ces règles, il ne les déduit pas.

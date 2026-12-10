@@ -6,6 +6,9 @@ export default defineConfig({
     alias: {
       // Les tests ne dépendent pas de packages/shared/dist (ignoré par git).
       '@wolfsona/shared': fileURLToPath(new URL('./packages/shared/src/index.ts', import.meta.url)),
+      '@wolfsona/protocol': fileURLToPath(
+        new URL('./packages/server/src/protocol/index.ts', import.meta.url),
+      ),
       // Module du runtime Workers, absent de Node : doublure pour les tests de l'adaptateur.
       'cloudflare:workers': fileURLToPath(
         new URL('./packages/server/worker/testing/cloudflare-workers.ts', import.meta.url),
@@ -26,6 +29,11 @@ export default defineConfig({
         '**/index.ts',
         'packages/server/src/core/testing/**',
         'packages/server/worker/testing/**',
+        // Interface, point d'entrée et outillage Vite du client : la logique testable vit dans core/.
+        'packages/client/src/ui/**',
+        'packages/client/src/main.tsx',
+        'packages/client/vite.config.ts',
+        'packages/client/vite-plugin-*.ts',
       ],
       // Le moteur de règles est pur : il n'y a aucune excuse pour ne pas le couvrir.
       thresholds: {
@@ -33,6 +41,8 @@ export default defineConfig({
         // Le coeur du serveur (salon, hôte, sessions) et le protocole portent la sécurité : mêmes
         // exigences que le moteur.
         'packages/server/src/core/**': { statements: 90, branches: 85, functions: 90, lines: 90 },
+        // Le coeur du client (protocole, état, session) ne calcule aucune règle mais porte la fiabilité.
+        'packages/client/src/core/**': { statements: 90, branches: 85, functions: 90, lines: 90 },
         'packages/server/src/protocol/**': {
           statements: 90,
           branches: 85,
