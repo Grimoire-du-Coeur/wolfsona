@@ -7,6 +7,10 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Le client web joue les 22 arcanes : formulaires d'action par rôle (nuit, pouvoir de mort, pouvoir
+  de jour), les 17 événements de la vue, camp d'allégeance et conversion, fins solitaires (Le
+  Pendu, Le Diable) et vote pondéré (L'Empereur). Choix de présentation à valider dans
+  `docs/ENGINE.md`, section « Ce que le client ne décide pas ».
 - Trois arcanes (lot 5/5 de l'extension « 15 arcanes restants », qui est ainsi close : 22 arcanes
   sur 22) : I — Le Bateleur, X — La Roue de Fortune, XX — Le Jugement. Hors compositions par
   défaut. Mécanismes génériques : drapeau `follower` (un rôle de loups qui ne bloque pas la
@@ -65,6 +69,12 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 - Moteur de règles pur dans `@wolfsona/shared` : nuit par priorités, vote du jour, morts en
   cascade, pouvoirs de mort, conditions de victoire, et vue filtrée par joueur (`viewFor`).
   Voir `docs/ENGINE.md`.
+
+### Corrigé
+
+- Client : la vue entière était refusée par le parseur dès qu'un nouvel événement apparaissait.
+- Client : un rôle public (L'Empereur, la cible de L'Étoile) était affiché à tort comme « allié ».
+- Client : le chat des loups était proposé au Bateleur, que le serveur en exclut.
 
 ### Modifié
 

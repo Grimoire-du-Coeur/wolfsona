@@ -285,10 +285,28 @@ pour telles. Chacun est à valider par le mainteneur.
 | Révélation du rôle | Un **écran local** « voici ton arcane », montré à la manche 1 tant que le joueur n'a pas accusé réception. L'accusé est **mémorisé dans le navigateur** (`wolfsona.reveal.<CODE>`, avec l'identifiant du joueur) pour ne pas rejouer la révélation à la reprise de session, et effacé au retour au salon. Il n'a **aucun effet sur le minuteur** : le serveur ne sait rien de cet accusé, la nuit avance même si le joueur n'a pas fermé l'écran |
 | Candidats proposés | Les **joueurs vivants**, soi exclu sauf pour le formulaire qui l'autorise (Les Amoureux), et sans les joueurs du même rôle que soi quand le formulaire le demande (loups : aucun allié proposé, reflet du refus `INVALID_TARGET` du moteur). C'est un confort d'affichage : le serveur revalide la cible (`INVALID_TARGET`, `PLAYER_DEAD`, `NOT_YOUR_TURN`...) et son refus est affiché traduit |
 | Canaux de chat | Le client **reflète** les règles du chat ci-dessus (public fermé la nuit, loups vivants la nuit, morts entre eux) pour ne proposer et ne griser que ce qui sera accepté ; il affiche aussi en lecture seule tout canal où un message est arrivé. Le **serveur tranche** : un message refusé revient en `CHAT_CLOSED` ou `CHAT_FORBIDDEN` |
+| Tempérance | Le panneau du pouvoir de jour est **affiché mais désactivé**, avec la raison écrite, tant que le serveur ne relaie pas l'action `day` ; le client n'envoie rien. Alternative écartée : le masquer. À valider par le mainteneur |
+| Décompte pondéré | Le décompte des voix applique `voteWeight` du registre, **pour les seuls rôles que la vue révèle** (un votant dont le rôle est caché compte 1). Le serveur reste seul juge du résultat. À valider par le mainteneur |
+| Rôle public | Un rôle est public quand la vue contient un `roleRevealed` ou un `death` pour ce joueur (`publicRoles`). Un rôle public n'est **pas un « allié »** : la relation « allié » est réservée aux rôles que la vue révèle sans qu'ils soient publics. À valider par le mainteneur |
+| Candidats et pouvoirs épuisés | Pour Le Jugement, les candidats sont les **morts** ; la cible de la veille (Impératrice, Bateleur, Soleil) est désactivée d'après `roleState` ; un pouvoir épuisé (Pape, Jugement, potions de La Mort) est désactivé d'après `roleState`. Simple reflet des refus `INVALID_TARGET` et `ABILITY_SPENT` : le serveur revalide. À valider par le mainteneur |
+| Camp affiché | Le camp montré est l'**allégeance** quand la vue la donne (soi, ou tout le monde en fin de partie), sinon le camp du rôle visible ; quand les deux diffèrent, le joueur est marqué « converti ». À valider par le mainteneur |
+| Vainqueur solitaire | Le vainqueur `hangedMan` ou `devil` est nommé par le **porteur du rôle** dans la vue finale (`soloWinner`) ; aucun marquage « gagnant » par joueur n'est fait. À valider par le mainteneur |
+| L'aube et les retours | Le récapitulatif de l'aube liste aussi les **retours à la vie** (`revived`, `nightRevivals`), pas seulement les morts. À valider par le mainteneur |
+| Inspection | L'inspection est phrasée « paraît du camp » (le camp est apparent : Bateleur, `appearsAs`), et la cause d'une mort de nuit reste neutre (`cause.night`). À valider par le mainteneur |
+| `attackSurvived` | L'événement est phrasé **différemment pour soi et pour les autres** (la cible et les loups de la meute le reçoivent). À valider par le mainteneur |
+| Chat des loups | Il n'est proposé qu'à la **meute** : rôle de camp loups **et** `knowsAllies`, comme `isWolfChannelMember` du serveur. Le Bateleur et Le Diable n'y ont pas accès. À valider par le mainteneur |
+| Événement inconnu | Un événement que le parseur ne connaît pas fait **refuser la vue entière** (inchangé). À valider par le mainteneur |
 
 ### Questions ouvertes
 
 - Aucune ambiguïté de règle n'a été rencontrée en écrivant le client ; rien n'est tranché ici à
-  la place du moteur. Si le comportement du serveur change pour l'un des quatre points
-  ci-dessus (par exemple le chat des morts en fin de partie), le client devra être aligné : il
-  recopie ces règles, il ne les déduit pas.
+  la place du moteur. Si le comportement du serveur change pour l'un des points ci-dessus (par
+  exemple le chat des morts en fin de partie), le client devra être aligné : il recopie ces
+  règles, il ne les déduit pas.
+- **Manque hors client : l'action `day` n'est pas relayée.** Le moteur la connaît (Tempérance), mais
+  `ClientAction` (`messages.ts`), `parseAction` et `toEngineAction` (`room.ts`) ne la portent pas.
+  Tant que cela n'est pas fait côté protocole et serveur, le panneau de Tempérance reste désactivé.
+- **Manque hors client : les 15 arcanes ne sont jamais distribués.** Aucun d'eux n'est dans
+  `COMPOSITIONS`, et le serveur Node (`createServer`) n'accepte pas d'option `createGameFn` pour
+  forcer une composition. Une vraie partie n'en tire donc aucun ; seul le banc d'essai
+  (`core/testing/harness.ts`) les joue.
