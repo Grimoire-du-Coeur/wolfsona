@@ -23,7 +23,6 @@ describe('parseArgs', () => {
         lang: 'fr',
         delayMs: 1500,
         chat: true,
-        remoteAllowed: false,
       },
     });
   });
@@ -40,7 +39,6 @@ describe('parseArgs', () => {
       '--delay',
       '0',
       '--no-chat',
-      '--serveur-distant-autorise',
     ]);
     expect(result).toMatchObject({
       ok: true,
@@ -50,7 +48,6 @@ describe('parseArgs', () => {
         lang: 'en',
         delayMs: 0,
         chat: false,
-        remoteAllowed: true,
       },
     });
   });
@@ -75,7 +72,7 @@ describe('parseArgs', () => {
       expect(parseArgs([flag])).toEqual({ ok: false, help: true, message: USAGE });
     }
     expect(USAGE).toContain(PRODUCTION_WARNING);
-    expect(USAGE).toContain('Ne lancez jamais les bots contre le serveur de production');
+    expect(USAGE).toContain('jamais dans une vraie partie');
   });
 
   it('refuse une option inconnue ou un argument nu', () => {
@@ -137,15 +134,15 @@ describe('parseArgs', () => {
     expect(failure([...base, '--delay', 'x']).message).toContain('--delay');
   });
 
-  it('refuse un hôte distant puis l’accepte avec l’option', () => {
+  it('refuse tout hôte distant, sans option pour passer outre', () => {
     const remote = ['--url', 'https://example.com', '--code', 'ABC23', '--count', '6'];
     const refused = failure(remote);
     expect(refused.message).toContain(PRODUCTION_WARNING);
-    expect(refused.message).toContain('--serveur-distant-autorise');
-    expect(parseArgs([...remote, '--serveur-distant-autorise'])).toMatchObject({
-      ok: true,
-      options: { remoteAllowed: true },
-    });
+    expect(failure([...remote, '--serveur-distant-autorise']).message).toContain('Option inconnue');
+    expect(
+      failure(['--url', 'wss://wolfsona.example.workers.dev', '--code', 'ABC23', '--count', '1'])
+        .message,
+    ).toContain('pas local');
   });
 });
 

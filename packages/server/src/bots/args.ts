@@ -9,22 +9,21 @@ export interface BotsOptions {
   lang: 'fr' | 'en';
   delayMs: number;
   chat: boolean;
-  remoteAllowed: boolean;
 }
 
 export type ParseArgsResult =
   { ok: true; options: BotsOptions } | { ok: false; message: string; help?: boolean };
 
 export const PRODUCTION_WARNING =
-  'Ne lancez jamais les bots contre le serveur de production sans l’accord du mainteneur.';
+  'Les bots ne servent qu’aux tests sur un serveur local : jamais dans une vraie partie, ni sur un serveur déployé.';
 
-export const USAGE = `Bots de test Wolfsona : remplissent un salon existant pour une partie de test.
+export const USAGE = `Bots de test Wolfsona : remplissent un salon existant sur un serveur local (localhost, 127.0.0.1, [::1]).
 
 Usage :
   npm run bots --workspace @wolfsona/server -- --url <adresse> --code <CODE> --count <1-11> [options]
 
 Options obligatoires :
-  --url <adresse>          Adresse du serveur (http://, https://, ws:// ou wss://)
+  --url <adresse>          Adresse du serveur local (http://, https://, ws:// ou wss://)
   --code <CODE>            Code du salon (5 caractères, casse ignorée)
   --count <n>              Nombre de bots, de 1 à 11
 
@@ -34,8 +33,6 @@ Options facultatives :
   --lang fr|en             Langue des phrases et des pseudos (défaut : fr)
   --delay <ms>             Délai entre deux actions, en millisecondes (défaut : 1500)
   --no-chat                Les bots ne parlent pas dans le chat
-  --serveur-distant-autorise
-                           Autorise un serveur qui n'est pas en local
   --help, -h               Affiche cette aide
 
 Les formes « --option valeur » et « --option=valeur » sont acceptées.
@@ -78,12 +75,11 @@ function parseInteger(name: string, raw: string, min: number, max?: number): num
 }
 
 const VALUE_OPTIONS = ['--url', '--code', '--count', '--origin', '--seed', '--lang', '--delay'];
-const FLAG_OPTIONS = ['--no-chat', '--serveur-distant-autorise'];
+const FLAG_OPTIONS = ['--no-chat'];
 
 export function parseArgs(argv: readonly string[]): ParseArgsResult {
   const values = new Map<string, string>();
   let chat = true;
-  let remoteAllowed = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? '';
@@ -96,8 +92,7 @@ export function parseArgs(argv: readonly string[]): ParseArgsResult {
 
     if (FLAG_OPTIONS.includes(name)) {
       if (inline !== undefined) return fail(`L'option ${name} ne prend pas de valeur.`);
-      if (name === '--no-chat') chat = false;
-      else remoteAllowed = true;
+      chat = false;
       continue;
     }
     if (!VALUE_OPTIONS.includes(name)) return fail(`Option inconnue : ${name}. Voir --help.`);
@@ -151,11 +146,9 @@ export function parseArgs(argv: readonly string[]): ParseArgsResult {
   const delayMs = parseInteger('--delay', values.get('--delay') ?? '1500', 0);
   if (typeof delayMs !== 'number') return delayMs;
 
-  if (!isLocalHost(url) && !remoteAllowed) {
-    return fail(
-      `Le serveur ${parsedUrl.host} n'est pas local. ${PRODUCTION_WARNING} ` +
-        'Si le mainteneur est d’accord, ajoutez --serveur-distant-autorise.',
-    );
+  // Aucune option ne lève ce refus : pas de bots dans une vraie partie (décision de l'équipe).
+  if (!isLocalHost(url)) {
+    return fail(`Le serveur ${parsedUrl.host} n'est pas local. ${PRODUCTION_WARNING}`);
   }
 
   return {
@@ -169,7 +162,6 @@ export function parseArgs(argv: readonly string[]): ParseArgsResult {
       lang,
       delayMs,
       chat,
-      remoteAllowed,
     },
   };
 }

@@ -9,7 +9,8 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 - Partie de test : test de bout en bout à 7 bots (`packages/server/src/bots/partie.e2e.test.ts`,
   vraies WebSockets contre le vrai serveur, contrôle de fuite d'information, reprise de session),
-  script `npm run bots --workspace @wolfsona/server` pour compléter une partie réelle, et guide
+  script `npm run bots --workspace @wolfsona/server` pour essayer le site en local (tout serveur
+  non local est refusé : pas de bots dans les vraies parties), et guide
   `docs/PLAYTEST.md` (préparation, grille d'observation, retours dans l'issue #16).
 - Serveur temps réel (`@wolfsona/server`) : salons, arrivées par pseudo et code, hôte, chat à trois
   canaux (public, loups, morts), minuteurs de phase, jetons de reprise de session, expiration des

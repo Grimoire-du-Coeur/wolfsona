@@ -76,21 +76,17 @@ npm run check   # format + lint + types + tests
 
 ## Partie de test et bots
 
-Pour éprouver une partie sans réunir sept humains, des bots rejoignent un salon existant (créé et
-lancé par un humain) :
+Pour essayer le site seul, **sur un serveur local uniquement**, des bots rejoignent un salon
+existant (créé et lancé par un humain). Pas de bots dans les vraies parties : la commande refuse
+tout serveur qui n'est pas local, sans option pour passer outre.
 
 ```bash
 npm run bots --workspace @wolfsona/server -- --url http://localhost:3000 --code ABCDE --count 4
 ```
 
 Options principales : `--origin` (défaut `http://localhost:5173`, à déclarer dans `CORS_ORIGINS`
-du serveur), `--seed`, `--lang fr|en`, `--delay <ms>`, `--no-chat`, `--serveur-distant-autorise`,
-`--help`. `--serveur-distant-autorise` est obligatoire pour tout hôte autre que `localhost`,
-`127.0.0.1` ou `[::1]` (c'est l'option nécessaire pour la partie de test sur la version
-déployée) ; à n'utiliser qu'avec l'accord du mainteneur.
-
-> Ne jamais lancer les bots contre le serveur de production sans l'accord du mainteneur : ils
-> occupent des places, des connexions et du quota Cloudflare.
+du serveur), `--seed`, `--lang fr|en`, `--delay <ms>`, `--no-chat`,
+`--help`.
 
 Le guide complet, avec la grille d'observation de la première partie à 7 joueurs, est dans
 [docs/PLAYTEST.md](docs/PLAYTEST.md).

@@ -8,7 +8,7 @@ des retours de la partie.
 ## Préparer la partie
 
 1. Déployer la version à tester ([DEPLOY.md](DEPLOY.md)) et noter son **commit**.
-2. Réunir 7 joueurs : des humains, complétés au besoin par des bots (voir plus bas). La partie
+2. Réunir 7 joueurs, **tous humains** : aucun bot dans une vraie partie (voir plus bas). La partie
    démarre à 6 joueurs au moins, 12 au plus ; 7 donne la composition ci-dessous.
 3. Désigner un **observateur** : il remplit la grille. Il peut jouer en même temps ; il n'existe pas
    de mode spectateur (aucune arrivée après le lancement), donc un observateur sans rôle n'a pas sa
@@ -28,14 +28,16 @@ serveur refuse de démarrer) :
 
 Pour une partie de test, garder les défauts : c'est justement ce que l'issue demande de juger.
 
-### Compléter avec des bots
+### Bots : en local seulement
+
+**Pas de bots dans les vraies parties**, partie de test comprise : la commande refuse tout
+serveur qui n'est pas local (`localhost`, `127.0.0.1`, `[::1]`), et aucune option ne lève ce
+refus. Les bots servent à essayer le site seul, sur sa machine, avant la partie.
 
 Un bot est un client WebSocket comme un autre : il rejoint un salon existant (au statut
 `lobby`), joue des choix déterministes, écrit dans le chat, reste pour un « rejouer » et quitte
 sur Ctrl+C. Il ne lance jamais la partie.
 
-> **Avertissement.** Ne jamais lancer les bots contre le serveur de production sans l'accord du
-> mainteneur : ils occupent des places, des connexions et du quota Cloudflare.
 
 ```bash
 npm run bots --workspace @wolfsona/server -- --url <serveur> --code <code> --count <n>
@@ -51,7 +53,6 @@ npm run bots --workspace @wolfsona/server -- --url <serveur> --code <code> --cou
 | `--lang fr\|en` | `fr` | Langue des pseudos et des phrases |
 | `--delay <ms>` | `1500` | Délai entre deux actions d'un bot |
 | `--no-chat` | | Les bots n'écrivent pas dans le chat |
-| `--serveur-distant-autorise` | | Obligatoire pour tout hôte autre que `localhost`, `127.0.0.1`, `[::1]` |
 | `--help` | | Affiche l'aide |
 
 Exemple en local, avec un salon créé par un humain (3 humains + 4 bots font 7) :
@@ -159,7 +160,7 @@ Une ligne par ligne des deux tableaux de [ENGINE.md](ENGINE.md) (12 + 26 = 38 li
 
 - **Un commentaire par partie** dans l'issue
   [#16](https://github.com/Grimoire-du-Coeur/wolfsona/issues/16), avec la grille copiée et remplie,
-  la **date**, la **version** (commit déployé), le **nombre d'humains** et le **nombre de bots**.
+  la **date**, la **version** (commit déployé) et le **nombre de joueurs**.
 - **Une issue séparée par bug** (comportement attendu, comportement observé, moment de la partie),
   à lier depuis le commentaire.
 - Les choix de règles à changer se discutent dans l'issue #16, ligne par ligne.
