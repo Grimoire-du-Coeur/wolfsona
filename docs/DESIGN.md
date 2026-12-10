@@ -27,7 +27,7 @@ ouvrant les outils de développement.
 | Rythme | Temps réel | C'est l'expérience Loup-Garou ; l'asynchrone est un autre jeu |
 | Identité | Pseudo + code de partie, compte optionnel | Chaque formulaire coûte des joueurs |
 | Rôles | Les 7 classiques, nommés par arcane | Règles éprouvées, équilibrage connu |
-| Extension | Les 15 arcanes restants | Le jeu grandit sans se réinventer |
+| Extension | Les 15 arcanes restants, attribués : 22 sur 22, disponibles hors compositions par défaut | Le jeu grandit sans se réinventer |
 | Langues | FR + EN dès le départ | L'i18n ne se rétrofitte pas sans douleur |
 | Débat | Chat intégré, vocal externe toléré | Le chat permet de jouer entre inconnus |
 | Langage | TypeScript partout | Une machine à états à 7 rôles est un nid à bugs |

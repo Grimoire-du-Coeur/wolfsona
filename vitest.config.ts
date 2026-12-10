@@ -13,7 +13,13 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['packages/*/src/**/*.test.ts', 'packages/server/worker/**/*.test.ts'],
+    // Les tests de l'outil de simulation (packages/shared/scripts) tournent, mais l'outil n'est pas
+    // livré : il reste hors de coverage.include et des seuils.
+    include: [
+      'packages/*/src/**/*.test.ts',
+      'packages/server/worker/**/*.test.ts',
+      'packages/shared/scripts/**/*.test.ts',
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
