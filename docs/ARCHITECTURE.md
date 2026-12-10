@@ -87,7 +87,7 @@ diffusion aveugle. Règle 1 de [CONTRIBUTING.md](../CONTRIBUTING.md) : rien de c
 | Message | Contenu | Pourquoi il ne révèle rien |
 |---|---|---|
 | `welcome` | Son identifiant, son jeton de reprise, le code du salon | Ne concerne que le destinataire ; le jeton n'est envoyé qu'à son propriétaire |
-| `lobby` | Code, statut, hôte, liste des joueurs (identifiant, pseudo, connecté, hôte), effectifs min et max | Données publiques du salon : aucun rôle, aucun vote |
+| `lobby` | Code, statut, hôte, liste des joueurs (identifiant, pseudo, connecté, hôte), effectifs min et max, `roles` : la composition choisie par l'hôte (`RoleId[]`) ou `null` pour la composition par défaut. Toujours présent, y compris pendant et après la partie | Données publiques du salon. `roles` est une composition **annoncée publiquement avant la partie**, triée dans l'ordre du registre (`ROLE_IDS`) : elle ne dit rien de qui tient quoi. L'affectation reste secrète : elle est mélangée côté serveur par l'aléatoire injecté, et seule `viewFor` part vers chaque joueur |
 | `state` | `view` (= `viewFor(état, joueur)`, produite par `shared`), échéance visible, heure du serveur | La vue est la seule projection autorisée. L'échéance d'une étape de nuit n'est donnée qu'au joueur dont c'est le tour (`null` aux autres) : sinon le délai trahirait qui agit |
 | `chat` | Un message : canal, auteur, pseudo, texte, heure | Envoyé aux seuls destinataires du canal (public : tous ; loups : loups vivants ; morts : morts), figés à l'envoi |
 | `chatHistory` | Les messages déjà reçus par ce joueur | Filtré sur la liste de destinataires figée à l'envoi, jamais sur l'état courant (un nouveau mort ne lit pas le chat des loups) |
@@ -98,6 +98,36 @@ Hors `ServerMessage` : sur Cloudflare, le texte `pong` répond à `ping` sans r�
 Durable Object. Les routes HTTP ne renvoient que des informations publiques (`/rooms/:code` :
 code, statut, nombre de joueurs) ; jamais de pseudos, de rôles ni d'identifiants. Le garde-fou
 est testé (`leak.test.ts`).
+
+#### Ce que le client envoie au serveur
+
+Seuls les messages de `ClientMessage` sont acceptés ; le parseur (`parse.ts`) reconstruit chaque
+message champ par champ et refuse le reste avec `BAD_MESSAGE`. Deux messages comptent pour le choix
+des rôles et le pouvoir de jour.
+
+| Message | Contenu | Refus (codes renvoyés au seul émetteur, avec sa `ref`) |
+|---|---|---|
+| `setRoles` | `{ type: 'setRoles', roles: RoleId[] \| null, ref? }`. `null` : retour à la composition par défaut. Au plus `MAX_ROLES` = 12 chaînes, chacune non vide et de `MAX_ROLE_ID_LENGTH` = 32 caractères au plus | `BAD_MESSAGE` (forme ou bornes), `NOT_HOST`, `GAME_ALREADY_STARTED` (hors salon d'attente, y compris en fin de partie avant `playAgain`), `BAD_PLAYER_COUNT` (longueur hors de `[minPlayers, maxPlayers]`), `INVALID_COMPOSITION` (identifiant inconnu, `maxCount` dépassé, ou partie déjà gagnée à la création selon `checkVictory` : aucun hostile ni menace, ou que des loups ; Le Diable seul suffit comme menace) |
+| `action` `{ kind: 'day' }` | `{ type: 'action', action: { kind: 'day', targets: [...], options?: [...] }, ref? }`, mêmes bornes que `night` | `GAME_NOT_STARTED`, `NOT_A_PLAYER`, `WRONG_PHASE`, `PLAYER_DEAD`, `NOT_YOUR_TURN` (rôle sans pouvoir de jour), `INVALID_CHOICE` / `INVALID_TARGET`, `ABILITY_SPENT` : le serveur ne juge rien, c'est le moteur |
+
+Au `start`, si l'hôte a choisi des rôles, le nombre de joueurs connectés doit être égal au nombre de
+rôles (sinon `BAD_PLAYER_COUNT`) ; les rôles sont alors mélangés par l'aléatoire injecté puis
+distribués (`createGameWithRoles`). Aucun nouveau code d'erreur n'est introduit.
+
+#### Note pour le client
+
+1. **Choix des rôles au salon d'attente.** Le formulaire est visible de tous et modifiable par
+   l'hôte seul ; il envoie `{ type: 'setRoles', roles: [...RoleId] | null }`. Afficher `lobby.roles`,
+   ou la composition par défaut calculée avec `COMPOSITIONS` / `compositionFor` de `shared` quand
+   `roles` vaut `null`. Montrer l'écart entre le nombre de rôles et le nombre de connectés, et
+   désactiver « Lancer » tant que cet écart n'est pas nul. Pré-valider avec
+   `ROLES[...].maxCount`. Traduire `BAD_PLAYER_COUNT` et `INVALID_COMPOSITION` (codes déjà
+   connus).
+2. **Pouvoir de jour.** Activer le bouton quand `view.phase === 'day'`, `view.you.alive`,
+   `HANDLERS[view.you.role].day !== undefined` et que `view.you.roleState` ne le dit pas dépensé
+   (Tempérance : `annulUsed`). Envoyer
+   `{ type: 'action', action: { kind: 'day', targets: [], options: ['annul'] } }`. Traiter
+   `ABILITY_SPENT`, `NOT_YOUR_TURN`, `PLAYER_DEAD` et `WRONG_PHASE`.
 
 #### Codes d'erreur à traduire côté client
 
