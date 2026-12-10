@@ -194,7 +194,9 @@ describe('tables', () => {
       'game.powerDeclared',
       'game.dayPowerTitle',
       'game.dayPowerAction',
-      'game.dayPowerUnavailable',
+      'game.dayPowerHint',
+      'game.dayPowerDeclared',
+      'game.dayPowerSpent',
       'dawn.revived',
       'end.soloWinner',
       'end.camp',
@@ -365,5 +367,61 @@ describe('langue (C9)', () => {
     const storage = memory();
     saveLocale(storage, 'en');
     expect(storage.data.get(LOCALE_STORAGE_KEY)).toBe('en');
+  });
+});
+
+describe('textes du choix des arcanes', () => {
+  const cases: [string, Record<string, string | number>][] = [
+    ['lobby.rolesTotal', { roles: 8, players: 7 }],
+    ['lobby.rolesGapMissing', { count: 2 }],
+    ['lobby.rolesGapExtra', { count: 3 }],
+    ['lobby.rolesCount', { role: 'La Lune', count: 2 }],
+    ['lobby.rolesAdd', { role: 'La Lune' }],
+    ['lobby.rolesRemove', { role: 'La Lune' }],
+    ['lobby.rolesMax', { role: 'La Lune', max: 1 }],
+    ['lobby.rolesFull', { max: 12 }],
+    ['lobby.campCount', { camp: 'Loups', count: 2 }],
+    ['lobby.startTooMany', { max: 12 }],
+    ['lobby.startRolesMismatch', { roles: 8, players: 7 }],
+  ];
+
+  it('interpole chaque clé à paramètres en FR et en EN', () => {
+    for (const [key, params] of cases) {
+      for (const locale of ['fr', 'en'] as const) {
+        const out = t(locale, key as keyof typeof fr, params);
+        expect(out, `${locale} ${key}`).not.toMatch(/\{\w+\}/);
+        for (const value of Object.values(params))
+          expect(out, `${locale} ${key}`).toContain(String(value));
+      }
+    }
+    expect(t('fr', 'lobby.startRolesMismatch', { roles: 8, players: 7 })).toBe(
+      'La composition compte 8 arcanes pour 7 joueurs connectés.',
+    );
+  });
+
+  it('reformule les erreurs de composition et de taille de liste', () => {
+    expect(errorMessage('fr', 'BAD_PLAYER_COUNT')).toContain('6 et 12');
+    expect(errorMessage('fr', 'INVALID_COMPOSITION')).toContain('inconnu');
+    expect(errorMessage('en', 'BAD_PLAYER_COUNT')).toBeTruthy();
+    expect(errorMessage('en', 'INVALID_COMPOSITION')).toBeTruthy();
+    for (const locale of ['fr', 'en'] as const) {
+      for (const code of [
+        'NOT_HOST',
+        'GAME_ALREADY_STARTED',
+        'ABILITY_SPENT',
+        'NOT_YOUR_TURN',
+        'PLAYER_DEAD',
+        'WRONG_PHASE',
+      ]) {
+        expect(errorMessage(locale, code), code).not.toBe(errorMessage(locale, 'CODE_DU_FUTUR'));
+      }
+    }
+  });
+
+  it('ne propose aucun joueur automatique', () => {
+    for (const table of [fr, en]) {
+      for (const [key, value] of Object.entries(table))
+        expect(value, key).not.toMatch(new RegExp('\\b' + 'bo' + 't' + 's?\\b', 'i'));
+    }
   });
 });

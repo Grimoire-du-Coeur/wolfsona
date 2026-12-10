@@ -7,7 +7,7 @@ import type { ServerEndpoints } from '../core/config.js';
 import { createConnection, readSession, sessionKey } from '../core/connection.js';
 import { createStore } from '../core/createStore.js';
 import { actionChoice, pendingChoiceOf } from '../core/gameView.js';
-import type { PromptKind } from '../core/actionForms.js';
+import { dayAction, type PromptKind } from '../core/actionForms.js';
 import { loadLocale, saveLocale, type ErrorCodeKey, type Locale } from '../core/i18n/i18n.js';
 import type {
   ClockPort,
@@ -17,6 +17,7 @@ import type {
   StoragePort,
 } from '../core/ports.js';
 import { readRevealAck, writeRevealAck } from '../core/reveal.js';
+import type { RoleId } from '@wolfsona/shared';
 import { codeFromSearch, inviteLink } from '../core/screen.js';
 import { initialState, type ClientState } from '../core/store.js';
 
@@ -65,6 +66,12 @@ export interface Controller {
   /** Les trois envois suivants renvoient `false` si la connexion n'est pas prête (rien n'est parti). */
   startGame(): boolean;
   kick(playerId: string): boolean;
+  /** Envoie la composition (`null` = par défaut) ; `false` hors connexion. */
+  setRoles(roles: readonly RoleId[] | null): boolean;
+  /** Pose ou efface le brouillon local de composition. */
+  editDraft(roles: readonly RoleId[] | null): void;
+  /** Déclare le pouvoir de jour ; `false` s'il n'y en a pas ou hors connexion. */
+  useDayPower(): boolean;
   /** Envoie une action de jeu ; mémorise le choix (« envoyé, modifiable »). */
   submitAction(kind: PromptKind, action: ClientAction): boolean;
   playAgain(): boolean;
@@ -283,6 +290,23 @@ export function createController(deps: ControllerDeps): Controller {
     kick(playerId) {
       store.dispatch({ type: 'clearError' });
       return connection.send({ type: 'kick', playerId }) !== null;
+    },
+    setRoles(roles) {
+      store.dispatch({ type: 'clearError' });
+      const sent = connection.send({ type: 'setRoles', roles }) !== null;
+      if (sent && roles === null) store.dispatch({ type: 'draftSet', roles: null });
+      return sent;
+    },
+    editDraft(roles) {
+      store.dispatch({ type: 'draftSet', roles });
+    },
+    useDayPower() {
+      const view = store.getState().view;
+      const action = view === null ? null : dayAction(view);
+      if (action === null) return false;
+      // Pas de choiceSent : le vote mémorisé lu par VoteForm ne doit pas être écrasé.
+      store.dispatch({ type: 'clearError' });
+      return connection.sendAction(action) !== null;
     },
     submitAction(kind, action) {
       const view = store.getState().view;

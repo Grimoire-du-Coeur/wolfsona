@@ -35,3 +35,14 @@
 .daypower__status {
   font-weight: 700;
 }
+
+/* Pouvoir déjà déclaré ou consommé : le bouton reste focusable (aria-disabled),
+   avec le rendu de l'état désactivé des .btn. Le focus visible reste celui des .btn. */
+.daypower .btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  border-style: dashed;
+  border-color: var(--fg-2);
+  background: transparent;
+  color: var(--fg-2);
+  transform: none;
+}

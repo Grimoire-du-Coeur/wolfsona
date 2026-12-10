@@ -12,9 +12,16 @@ import { List, ListItem } from '../components/List.js';
 import { Tabs } from '../components/Tabs.js';
 import { errorMessage } from '../../core/i18n/i18n.js';
 import { isChatError } from '../../core/gameView.js';
-import { canStart, isHost, missingPlayers } from '../../core/selectors.js';
+import {
+  canStart,
+  connectedCount,
+  isHost,
+  missingPlayers,
+  startBlock,
+} from '../../core/selectors.js';
+import { RolesPanel } from './lobby/RolesPanel.js';
 
-type Tab = 'players' | 'chat';
+type Tab = 'players' | 'roles' | 'chat';
 type CopyResult = 'idle' | 'copied' | 'fallback';
 
 /** Salon d'attente : code à partager, joueurs, lancement par l'hôte, discussion. */
@@ -34,6 +41,25 @@ export function Lobby() {
   const host = isHost(state);
   const missing = missingPlayers(state);
   const link = controller.inviteLink(lobby.code);
+  const block = startBlock(state);
+  const mismatch = t('lobby.startRolesMismatch', {
+    roles: lobby.roles?.length ?? 0,
+    players: connectedCount(state),
+  });
+  const notEnough = `${t('lobby.minimum', { min: lobby.minPlayers })} ${t('lobby.needMore', { missing })}`;
+  const tooMany = t('lobby.startTooMany', { max: lobby.maxPlayers });
+  const startReason =
+    block === 'notEnough'
+      ? notEnough
+      : block === 'tooMany'
+        ? tooMany
+        : block === 'rolesMismatch'
+          ? mismatch
+          : block === 'unsentDraft'
+            ? t('lobby.startUnsent')
+            : t('lobby.ready');
+  // Onglet Joueurs : même raison que l'hôte, sauf le brouillon non envoyé (propre à l'hôte).
+  const rosterRule = block === 'unsentDraft' || block === null ? t('lobby.ready') : startReason;
 
   const copyLink = async (): Promise<void> => {
     const ok = await controller.copyInvite(lobby.code);
@@ -89,10 +115,11 @@ export function Lobby() {
           label={t('lobby.tablist')}
           selected={tab}
           onSelect={(id) => {
-            setTab(id === 'chat' ? 'chat' : 'players');
+            setTab(id === 'chat' || id === 'roles' ? id : 'players');
           }}
           tabs={[
             { id: 'players', label: t('lobby.tabPlayers') },
+            { id: 'roles', label: t('lobby.tabRoles') },
             { id: 'chat', label: t('lobby.tabChat') },
           ]}
         >
@@ -101,11 +128,7 @@ export function Lobby() {
               <h2 class="roster__title">
                 {t('lobby.players', { count: lobby.players.length, max: lobby.maxPlayers })}
               </h2>
-              <p class="roster__rule" id="start-reason">
-                {missing > 0
-                  ? `${t('lobby.minimum', { min: lobby.minPlayers })} ${t('lobby.needMore', { missing })}`
-                  : t('lobby.ready')}
-              </p>
+              <p class="roster__rule">{rosterRule}</p>
               {lobby.players.length === 0 ? (
                 <p>{t('lobby.empty')}</p>
               ) : (
@@ -143,12 +166,19 @@ export function Lobby() {
                 </List>
               )}
             </section>
+          ) : tab === 'roles' ? (
+            <RolesPanel />
           ) : (
             <Chat />
           )}
         </Tabs>
 
         <div class="room__actions">
+          {host ? (
+            <p class="roster__rule" id="start-reason">
+              {startReason}
+            </p>
+          ) : null}
           {host ? (
             <Button
               disabled={!canStart(state) || !canSend}
