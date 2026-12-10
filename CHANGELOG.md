@@ -7,6 +7,37 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Relais de l'action de jour par le serveur (`action` `{ kind: 'day' }`, pouvoir de Tempérance) et
+  choix des rôles par l'hôte au salon d'attente (message `setRoles`, champ `lobby.roles` toujours
+  présent et trié dans l'ordre du registre, composition par défaut conservée quand `roles` vaut
+  `null`). La liste choisie est persistée dans l'instantané du Durable Object. Choix de règles à
+  valider par le mainteneur : voir docs/ENGINE.md et docs/ARCHITECTURE.md.
+- Trois arcanes (lot 5/5 de l'extension « 15 arcanes restants », qui est ainsi close : 22 arcanes
+  sur 22) : I — Le Bateleur, X — La Roue de Fortune, XX — Le Jugement. Hors compositions par
+  défaut. Mécanismes génériques : drapeau `follower` (un rôle de loups qui ne bloque pas la
+  victoire du village), `Player.disguise` et `apparentCampOf` (illusion d'un tour sur le camp
+  apparent). Nouveaux événements : `revived` (public) et `fortune` (privé). Choix de règles à
+  valider dans `docs/ENGINE.md`.
+- Trois arcanes (lot 4/5 de l'extension « 15 arcanes restants ») : V — Le Pape, XII — Le Pendu,
+  XV — Le Diable ; premiers rôles solitaires et première conversion de camp. Hors compositions par
+  défaut. Mécanismes génériques : crochet `RoleHandler.victory` (victoire propre, consulté en
+  premier par `checkVictory`), `threat` (bloque la victoire du village), `appearsAs` (camp montré
+  à La Papesse), allégeance (`Player.camp`, `allegianceOf`) distincte du camp du rôle. Nouveaux
+  `Winner` : `hangedMan` et `devil` ; nouvel événement privé `converted` ; `PlayerSummary.camp`
+  dans `viewFor`. Les loups gagnent quand tous les vivants ont un rôle de loup. Choix de règles à
+  valider dans `docs/ENGINE.md`.
+- Trois arcanes (lot 3/5 de l'extension) : IV — L'Empereur, XIV — Tempérance, XIX — Le Soleil ;
+  actions sur le vote du jour. Hors compositions par défaut. Trois extensions génériques :
+  `voteWeight` (poids du bulletin), `RoleHandler.intercept` (un tiers écarte un coup) et l'action
+  `day` (pouvoir de jour) ; nouvel événement public `sentenceLifted`. Choix de règles à valider
+  dans `docs/ENGINE.md`.
+- Trois arcanes (lot 2/5 de l'extension) : VIII — La Justice, XVII — L'Étoile, XXI — Le Monde ;
+  information privée et révélation publique dans le moteur. Hors compositions par défaut. Deux
+  crochets génériques, `RoleHandler.onSetup` (création de la partie) et `RoleHandler.onWitness`
+  (témoins d'une mort réelle, avec un `DeathReport`) ; `view.ts` dérive la visibilité du rôle des
+  événements `roleRevealed`. Choix de règles à valider dans `docs/ENGINE.md`.
+- Trois arcanes (lot 1/5 de l'extension) : III — L'Impératrice, VII — Le Chariot, XI — La Force ;
+  protections de nuit et résistances passives dans le moteur. Hors compositions par défaut.
 - Serveur temps réel (`@wolfsona/server`) : salons, arrivées par pseudo et code, hôte, chat à trois
   canaux (public, loups, morts), minuteurs de phase, jetons de reprise de session, expiration des
   salons. Choix de règles à valider dans `docs/ENGINE.md`.

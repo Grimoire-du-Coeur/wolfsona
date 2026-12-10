@@ -52,18 +52,37 @@
 //     `welcome` (avec le jeton) est envoyé par l'hôte, avant les effets renvoyés.
 // 17. Une erreur du moteur est relayée telle quelle (`error {code, ref}`) au seul émetteur ;
 //     une exception du moteur (par ex. RangeError de `at`) devient INTERNAL.
+// 18. `setRoles` : hôte seulement (NOT_HOST), salon d'attente seulement (GAME_ALREADY_STARTED).
+//     `roles: null` efface le choix. Sinon : BAD_PLAYER_COUNT si la longueur sort de
+//     [minPlayers, maxPlayers] ; INVALID_COMPOSITION si un identifiant est inconnu, si une partie
+//     d'essai échoue (erreur du moteur relayée, exception = INTERNAL) ou si elle serait déjà
+//     gagnée (`checkVictory` non nul). Tout refus laisse l'état intact (même référence).
+// 19. Les rôles choisis sont publics : stockés triés dans l'ordre du registre (jamais dans l'ordre
+//     envoyé), diffusés à chaque connecté dans `lobby.roles` ; un choix identique ne diffuse rien.
+// 20. `start` avec des rôles choisis : BAD_PLAYER_COUNT si le nombre de connectés diffère de la
+//     longueur de la liste ; sinon la liste est mélangée avec le rng du salon puis distribuée
+//     dans l'ordre des membres connectés. Elle l'emporte sur `createGameFn`. Sans choix, la
+//     composition par défaut est inchangée.
+// 21. Le choix survit à join, leave, kick, changement d'hôte, début et fin de partie, playAgain.
+// 22. L'action de jour (`day`) est relayée telle quelle au moteur, sans règle serveur : elle ne
+//     réarme pas le minuteur et ne clôt pas le vote ; seul l'acteur reçoit un `state` modifié.
 import {
   ROLES,
+  ROLE_IDS,
   MAX_PLAYERS,
   MIN_PLAYERS,
   apply,
   campOf,
+  checkVictory,
   createGame,
+  createGameWithRoles,
+  shuffle,
   viewFor,
   type Action,
   type GameState,
   type PlayerId,
   type PlayerView,
+  type RoleId,
   type Result,
   type Rng,
 } from '@wolfsona/shared';
@@ -113,6 +132,8 @@ export interface RoomState {
   /** Prochain réveil nécessaire : min(échéance de phase, expiration). */
   readonly wakeAt: number | null;
   readonly expired: boolean;
+  /** Rôles choisis par l'hôte ; null ou absent = composition par défaut ; lecture tolérante : un instantané antérieur n'a pas le champ. */
+  readonly roles?: readonly RoleId[] | null;
 }
 
 export type RoomEvent =
@@ -202,6 +223,7 @@ export function createRoom(code: string, now: number, config: RoomConfig): RoomS
       endedAt: null,
       wakeAt: null,
       expired: false,
+      roles: null,
     },
     now,
     config,
@@ -366,7 +388,37 @@ function onMessage(
       return onKick(state, from, message.playerId, ref);
     case 'playAgain':
       return onPlayAgain(state, from, ref);
+    case 'setRoles':
+      return onSetRoles(state, from, message.roles, ref, deps);
   }
+}
+
+function onSetRoles(
+  state: RoomState,
+  from: PlayerId,
+  roles: readonly string[] | null,
+  ref: string | undefined,
+  deps: RoomDeps,
+): Step {
+  if (state.hostId !== from) return reject(state, from, 'NOT_HOST', ref);
+  if (state.status !== 'lobby') return reject(state, from, 'GAME_ALREADY_STARTED', ref);
+  if (roles === null)
+    return noop((state.roles ?? null) === null ? state : { ...state, roles: null });
+  const { minPlayers, maxPlayers } = deps.config;
+  if (roles.length < minPlayers || roles.length > maxPlayers)
+    return reject(state, from, 'BAD_PLAYER_COUNT', ref);
+  const known = new Set<string>(ROLE_IDS);
+  if (!roles.every((id) => known.has(id))) return reject(state, from, 'INVALID_COMPOSITION', ref);
+  const sorted = ROLE_IDS.flatMap((id) => roles.filter((r) => r === id).map(() => id));
+  const trial = safeRun(() =>
+    createGameWithRoles(sorted.map((role, i) => ({ id: `essai-${String(i)}`, role }))),
+  );
+  if (trial === null) return reject(state, from, 'INTERNAL', ref);
+  if (!trial.ok) return reject(state, from, trial.code, ref);
+  if (checkVictory(trial.state) !== null) return reject(state, from, 'INVALID_COMPOSITION', ref);
+  const current = state.roles ?? null;
+  if (current !== null && stableStringify(current) === stableStringify(sorted)) return noop(state);
+  return noop({ ...state, roles: sorted });
 }
 
 function onStart(state: RoomState, from: PlayerId, ref: string | undefined, deps: RoomDeps): Step {
@@ -376,12 +428,19 @@ function onStart(state: RoomState, from: PlayerId, ref: string | undefined, deps
   if (present.length < deps.config.minPlayers)
     return reject(state, from, 'NOT_ENOUGH_PLAYERS', ref);
   if (present.length > deps.config.maxPlayers) return reject(state, from, 'TOO_MANY_PLAYERS', ref);
-  const created = safeRun(() =>
-    (deps.createGameFn ?? createGame)(
-      present.map((m) => m.id),
-      deps.rng,
-    ),
-  );
+  const chosen = state.roles ?? null;
+  if (chosen !== null && present.length !== chosen.length)
+    return reject(state, from, 'BAD_PLAYER_COUNT', ref);
+  const created = safeRun(() => {
+    if (chosen === null) {
+      return (deps.createGameFn ?? createGame)(
+        present.map((m) => m.id),
+        deps.rng,
+      );
+    }
+    const dealt = shuffle(deps.rng, chosen);
+    return createGameWithRoles(present.map((m, i) => ({ id: m.id, role: dealt[i] as RoleId })));
+  });
   if (created === null) return reject(state, from, 'INTERNAL', ref);
   if (!created.ok) return reject(state, from, created.code, ref);
   return {
@@ -397,6 +456,10 @@ function toEngineAction(playerId: PlayerId, action: ClientAction): Action {
       return action.options === undefined
         ? { type: 'night', playerId, targets: action.targets }
         : { type: 'night', playerId, targets: action.targets, options: action.options };
+    case 'day':
+      return action.options === undefined
+        ? { type: 'day', playerId, targets: action.targets }
+        : { type: 'day', playerId, targets: action.targets, options: action.options };
     case 'vote':
       return { type: 'vote', playerId, target: action.target };
     case 'deathAction':
@@ -679,6 +742,7 @@ function lobbySignature(state: RoomState): string {
     state.status,
     state.hostId,
     state.members.map((m) => [m.id, m.name, m.connected]),
+    state.roles ?? null,
   ]);
 }
 
@@ -694,6 +758,7 @@ function lobbyMessage(state: RoomState, hostId: PlayerId): ServerMessage {
       connected: m.connected,
       isHost: m.id === hostId,
     })),
+    roles: state.roles ?? null,
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
   };

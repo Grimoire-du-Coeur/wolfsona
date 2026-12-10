@@ -16,6 +16,7 @@ describe('serializeServerMessage', () => {
         status: 'lobby',
         hostId: 'p1',
         players: [{ id: 'p1', name: 'A', connected: true, isHost: true }],
+        roles: null,
         minPlayers: 6,
         maxPlayers: 12,
       },
