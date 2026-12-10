@@ -2,9 +2,20 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "./src",
-    "outDir": "./dist",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+    "outDir": "./dist-types",
+    "emitDeclarationOnly": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "types": ["vite/client"],
+    "paths": {
+      "@wolfsona/protocol": ["../server/src/protocol/index.ts"]
+    }
   },
   "include": ["src/**/*"],
-  "references": [{ "path": "../shared" }]
+  "references": [
+    { "path": "../shared" },
+    { "path": "../server" },
+    { "path": "./tsconfig.node.json" }
+  ]
 }

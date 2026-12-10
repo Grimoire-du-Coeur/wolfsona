@@ -42,6 +42,7 @@ Une **version** est une PR `develop` → `main`, fusionnée par un commit de fus
 (`v0.2.0`…) avec la section correspondante du [CHANGELOG](CHANGELOG.md). Une correction urgente
 en production part de `main` sur une branche `hotfix/*`, revient dans `main` par PR, puis
 `main` est refusionnée dans `develop`.
+Le déploiement d'un tag et le retour arrière sont décrits dans [docs/DEPLOY.md](docs/DEPLOY.md).
 
 Une PR reste petite : moins de ~600 lignes hors fichiers générés (`package-lock.json`). Une
 grosse fonctionnalité se découpe en PR successives, chacune testée.

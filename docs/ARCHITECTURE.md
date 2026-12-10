@@ -124,7 +124,62 @@ Les routes HTTP utilisent en plus `METHOD_NOT_ALLOWED` et `NOT_FOUND` (corps JSO
 
 - Affiche l'état reçu, envoie les intentions du joueur.
 - Ne contient aucune règle. S'il lui en faut une, c'est le signe qu'on allait lui envoyer
-  une information de trop.
+  une information de trop. **Seule `viewFor(état, joueur)` arrive au navigateur** : le client ne
+  reconstruit rien, il montre la vue et ce que `lobby` et `chat` lui disent.
+
+**Pile : Vite + Preact + TypeScript.** C'est une décision du mainteneur ; l'issue #14 proposait
+Svelte 5. Preact tient en quelques kilo-octets, ce qui compte pour un jeu qu'on ouvre depuis un
+lien sur téléphone. Le design est décrit dans [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
+
+```
+packages/client/src/
+  core/   le coeur, sans DOM : protocole, état, connexion, sélecteurs, i18n, ports
+  ui/     Preact : écrans, composants, feuilles de style, contrôleur
+  main.tsx  point d'entrée : branche les vrais ports du navigateur
+```
+
+- **`core/` n'a pas de DOM.** Aucun `window`, `document`, `localStorage`, `fetch`, `WebSocket`
+  ni minuteur : tout cela arrive par des **ports injectés** (`core/ports.ts`) : stockage
+  (`StoragePort`), socket (`OpenSocketPort`), horloge (`ClockPort`), minuteurs
+  (`SchedulerPort`) et `fetch` (`FetchPort`). C'est la même idée que pour `shared` : le coeur
+  est testable sans navigateur, avec des faux ports. La couverture est mesurée sur `core/`
+  (seuils dans `vitest.config.ts`) ; `ui/` en est exclu.
+- **Store-réducteur.** L'état du client (`ClientState`, `core/store.ts`) change par un réducteur
+  pur : `(état, événement) → état`, sans mutation, sans horloge ni stockage (l'heure locale
+  arrive dans l'événement). Les messages du serveur sont validés (`core/parse.ts`) avant
+  d'entrer dans le réducteur.
+- **`ui/` ne fait qu'afficher.** Le contrôleur (`ui/controller.ts`) relie le store, la connexion
+  et les ports du navigateur ; les composants lisent des sélecteurs (`core/selectors.ts`) et
+  appellent des actions du contrôleur. Les formulaires d'action par rôle sont une table de
+  données (`core/actionForms.ts`), pas une branche par arcane dans les composants.
+- **Alias `@wolfsona/protocol` et `@wolfsona/shared`.** `vite.config.ts` les résout vers les
+  **sources** (`packages/server/src/protocol/index.ts`, `packages/shared/src/index.ts`) : le
+  client importe des types et des constantes sans construire le serveur ni `shared`. Le
+  protocole est « types et constantes, sans runtime » : rien du serveur n'est embarqué.
+- **Reconnexion.** La connexion (`core/connection.ts`) mémorise le jeton de session dans le
+  stockage du navigateur (`wolfsona.session.<CODE>`). À l'ouverture de la WebSocket elle envoie
+  `resume` si un jeton existe, `join` sinon ; le jeton ne voyage **jamais dans l'URL**. En cas de
+  coupure elle reconnecte avec un délai croissant de 0,5 s à 10 s. L'URL garde `?code=` pour
+  qu'on puisse fermer l'onglet et revenir.
+  Les fermetures définitives (`SESSION_REPLACED`, `KICKED`, `ROOM_EXPIRED`, `ROOM_NOT_FOUND`)
+  arrêtent la reconnexion.
+- **Sonde de salle.** Si le serveur a redémarré et perdu la salle, la WebSocket n'obtient qu'un
+  refus sans message `closed` et la reconnexion bouclerait sans fin. À chaque tentative, le
+  contrôleur interroge donc `GET /rooms/:code` : sur `ROOM_NOT_FOUND`, il oublie le jeton et
+  affiche l'écran de fin de session. Si personne n'est encore identifié et que le serveur ne
+  répond pas, il rend la main au formulaire avec l'erreur `NETWORK`.
+- **Adresse du serveur.** `VITE_SERVER_URL` est lue **au build** (`.env` à la racine ou variable
+  d'environnement) ; la WebSocket en est dérivée (`http` devient `ws`, `https` devient `wss`).
+  Défaut : `http://localhost:3000`. Voir [DEPLOY.md](DEPLOY.md) pour l'hébergement statique.
+- **Textes.** Toute chaîne vue par un joueur est dans `core/i18n/` en FR et en EN ; le type de
+  `en.ts` est celui de `fr.ts`, donc une clé manquante ne compile pas. Les codes d'erreur du
+  serveur y sont tous traduits (table exhaustive).
+- **Illustrations sous licence.** Servies par un middleware en développement, copiées par le
+  build s'il y en a ; sans elles, le repli typographique prend le relais
+  ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)).
+
+Les choix de présentation qui ressemblent à des règles (aube, révélation du rôle, candidats,
+canaux de chat) sont listés dans [ENGINE.md](ENGINE.md), section « Ce que le client ne décide pas ».
 
 ## Pourquoi les rôles sont des données
 

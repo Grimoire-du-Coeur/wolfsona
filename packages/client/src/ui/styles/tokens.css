@@ -1,0 +1,91 @@
+/* Jetons du monde : encre, papier, rouge vif, trois camps, échelle fixe, coupes en biais. */
+:root {
+  /* Matières */
+  --ink: #0c0a0b;
+  --paper: #f7f3ea;
+  --paper-2: #e9e2d2;
+  --night-panel: #1a1618;
+  --red: #c0101a;
+  --red-deep: #9c0d15;
+  --red-press: #a50d16;
+  --red-hot: #e8232b;
+  --red-on-night: #ff4a52;
+  --muted-night: #b9b2a6;
+  --muted-day: #4a433c;
+
+  /* Camps : variantes pour fond sombre (nuit) et fond clair (cartes, jour) */
+  --village-night: #4cc3de;
+  --wolves-night: #b58cff;
+  --solo-night: #ffc93c;
+  --village-day: #0b6178;
+  --wolves-day: #5b2ab8;
+  --solo-day: #7a5200;
+
+  /* Polices : deux voix d'affichage rares, texte système dense */
+  --font-collage: 'Dela Gothic One', 'Arial Narrow', sans-serif;
+  --font-inscription: 'Cinzel', 'Trajan Pro', serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Échelle typographique (rapport ~1,2) */
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-md: 1.125rem;
+  --fs-lg: 1.4rem;
+  --fs-xl: 1.9rem;
+  --fs-collage: clamp(1.6rem, 8vw, 4.75rem);
+  --fs-code: clamp(3rem, 16vw, 6rem);
+
+  /* Espacements */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.25rem;
+  --space-7: 3.5rem;
+
+  /* Gabarits */
+  --tap: 2.75rem;
+  --cut: 1.5rem;
+  --measure: 68ch;
+
+  /* Mouvement */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur-deal: 420ms;
+
+  color-scheme: dark;
+}
+
+/* Thèmes sémantiques : nuit = fond noir, jour = papier. */
+:root,
+.theme-night {
+  --bg: var(--ink);
+  --fg: var(--paper);
+  --fg-2: var(--muted-night);
+  --panel: var(--night-panel);
+  --accent-text: var(--red-on-night);
+  --line: #8a8278;
+  --hairline: #3d3639;
+  --village: var(--village-night);
+  --wolves: var(--wolves-night);
+  --solo: var(--solo-night);
+  --focus-outer: var(--paper);
+  --focus-inner: var(--ink);
+}
+
+.theme-day {
+  --bg: var(--paper);
+  --fg: var(--ink);
+  --fg-2: var(--muted-day);
+  --panel: var(--paper-2);
+  --accent-text: var(--red);
+  --line: #6b645c;
+  --hairline: #c9c0ad;
+  --village: var(--village-day);
+  --wolves: var(--wolves-day);
+  --solo: var(--solo-day);
+  --focus-outer: var(--ink);
+  --focus-inner: var(--paper);
+  color-scheme: light;
+}
