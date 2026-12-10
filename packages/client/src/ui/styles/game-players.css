@@ -1,0 +1,70 @@
+/* game-players.css : Liste des joueurs, puces de rôle et carte.
+   Feuille réservée aux règles des lots d'UI suivants ; importée après game.css. */
+
+/* Étiquettes de statut d'un joueur : mot écrit, jamais la couleur seule. */
+.tag--public,
+.tag--revived,
+.tag--converted {
+  border-style: dashed;
+}
+
+.tag--converted {
+  border-style: double;
+  border-width: 4px;
+  padding-block: 0;
+}
+
+/* Sa propre carte : camp d'allégeance et état du pouvoir. */
+.ownstatus {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  font-weight: 700;
+}
+
+.ownstatus__camp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ownstatus__power {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.ownstatus__power dt {
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ownstatus__power dd {
+  padding: 0 var(--space-2);
+  border: 2px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.ownstatus__power--spent dd {
+  border-style: dashed;
+  text-decoration: line-through;
+}
+
+.reveal__status {
+  justify-self: stretch;
+  display: flex;
+  justify-content: center;
+}
+
+.reveal__status .ownstatus {
+  margin-top: 0;
+  justify-items: center;
+}
+
+.prow__name,
+.chip {
+  min-width: 0;
+}

@@ -1,0 +1,224 @@
+/* Salon : coquille d'outil, nuit. Le monde ne prête que la typo, la palette et la coupe. */
+.room {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  overflow-x: clip;
+}
+
+.room__main {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: var(--space-4) var(--space-4) var(--space-7);
+  align-items: start;
+}
+
+.room .topbar {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5) calc(var(--space-5) + var(--cut));
+  background: var(--red);
+  color: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), 0 100%);
+  container-type: inline-size;
+  --fg: var(--paper);
+  --bg: var(--ink);
+  --fg-2: var(--paper);
+  --focus-outer: var(--paper);
+  --focus-inner: var(--ink);
+}
+
+.invite__hint {
+  font-weight: 700;
+}
+
+.invite__code {
+  font-family: var(--font-inscription);
+  font-weight: 900;
+  /* Les cinq lettres tiennent sur une ligne quelle que soit la largeur de la colonne. */
+  font-size: min(var(--fs-code), 17cqi);
+  line-height: 1;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+.invite__link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.invite__status {
+  min-height: 1.5rem;
+  font-weight: 700;
+}
+
+.roster {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.roster__title {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.roster__rule {
+  max-width: var(--measure);
+  color: var(--fg-2);
+}
+
+.player__name {
+  flex: 1 1 8rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.presence {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.presence::before {
+  content: '';
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid currentcolor;
+}
+
+.presence--on::before {
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.presence--off {
+  color: var(--fg-2);
+}
+
+.presence--off::before {
+  background: repeating-linear-gradient(135deg, currentcolor 0 2px, transparent 2px 4px);
+}
+
+.room__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.room__waiting {
+  font-weight: 700;
+}
+
+.placeholder__title {
+  font-family: var(--font-collage);
+  font-weight: 400;
+  font-size: var(--fs-xl);
+  line-height: 1.2;
+}
+
+/* Chat */
+.chat {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.chat__log {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 9rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+}
+
+.chat__empty {
+  color: var(--fg-2);
+}
+
+.chat__msg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  max-width: var(--measure);
+}
+
+.chat__name {
+  font-weight: 800;
+}
+
+.chat__msg--self .chat__name {
+  color: var(--accent-text);
+}
+
+.chat__text {
+  overflow-wrap: anywhere;
+}
+
+.chat__form {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.chat__form .field__input {
+  flex: 1 1 auto;
+}
+
+@media (min-width: 56rem) {
+  .room__main {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+    gap: var(--space-5) var(--space-7);
+    padding-top: var(--space-6);
+  }
+
+  .room__main > .tabs {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+
+  .room__main > :not(.tabs) {
+    grid-column: 1;
+  }
+}
+
+/* Fin de partie : phrase du vainqueur solitaire et ligne de camp de chaque joueur. */
+.end__solo {
+  font-weight: 700;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
+.end__meta {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.end__camp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.end__meta .end__state {
+  padding-bottom: var(--space-4);
+  overflow-wrap: anywhere;
+}

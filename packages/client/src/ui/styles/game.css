@@ -1,0 +1,745 @@
+/* Écran de partie, fin de partie, connexion fermée. Coquille d'outil : le monde ne prête que la
+   typo, la palette, la densité et la coupe en biais. Nuit = fond noir, jour = papier. */
+
+.game {
+  --game-pad: var(--space-4);
+}
+
+/* Bandeau de phase : collé en haut, coupé en biais au bord droit. */
+.phasebar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) calc(var(--game-pad) + var(--cut)) var(--space-3) var(--game-pad);
+  background: var(--red);
+  color: var(--paper);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+  --fg: var(--paper);
+  --fg-2: var(--paper);
+  --focus-outer: var(--paper);
+  --focus-inner: var(--ink);
+}
+
+.phasebar__name {
+  font-family: var(--font-collage);
+  font-weight: 400;
+  font-size: var(--fs-xl);
+  line-height: 1.1;
+}
+
+.phasebar__time {
+  flex: 1 1 10rem;
+  max-width: 22rem;
+  min-width: 0;
+}
+
+.phasebar__wait {
+  font-weight: 700;
+}
+
+.phasebar .countdown__text {
+  font-size: var(--fs-md);
+}
+
+.phasebar .countdown__bar {
+  background: rgb(12 10 11 / 0.45);
+}
+
+.phasebar .countdown__fill {
+  background: var(--paper);
+}
+
+.game__main {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 90rem;
+  margin-inline: auto;
+  padding: var(--space-4) var(--game-pad) var(--space-6);
+}
+
+.game__stack {
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+}
+
+.game__cols {
+  display: grid;
+  gap: var(--space-5) var(--space-6);
+  align-items: start;
+}
+
+.game__cols--two {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+.game__cols--three {
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr) minmax(15rem, 22rem);
+  gap: var(--space-5);
+}
+
+.game__col {
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+  min-width: 0;
+}
+
+/* Barre d'onglets en bas sur mobile : standard (tablist), collée au bord bas de l'écran. */
+.game__stack > .tabs {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-3);
+}
+
+.game__stack > .tabs > .tabs__list {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  background: var(--bg);
+  border-top: 2px solid var(--line);
+  border-bottom: 0;
+}
+
+.game__stack > .tabs > .tabs__panel {
+  padding-top: 0;
+}
+
+.game__leave {
+  padding-top: var(--space-2);
+}
+
+h2.action__title,
+.players__title,
+.log__title,
+.end__sub {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* Zone d'action */
+.action {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 2px solid var(--line);
+  background: var(--panel);
+}
+
+.action__form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.action__note,
+.action__help {
+  max-width: var(--measure);
+  font-weight: 700;
+}
+
+.action__sub {
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+
+.action__info {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.action__allies {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.action__targets {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.action__legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 800;
+}
+
+.action__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-2);
+}
+
+.action__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.action__sent,
+.action__count {
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.action__reason {
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+}
+
+/* Choix de cible : étiquette large autour d'une vraie case ou radio masquée visuellement. */
+.choice {
+  position: relative;
+  display: block;
+}
+
+.choice__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--fg);
+  background: transparent;
+  color: var(--fg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.choice__label::before {
+  content: '';
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentcolor;
+}
+
+.choice__input[type='radio'] + .choice__label::before {
+  border-radius: 50%;
+}
+
+.choice__input:checked + .choice__label {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.choice__input:checked + .choice__label::before {
+  background: currentcolor;
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+.choice__input:hover:not(:disabled) + .choice__label {
+  border-style: dashed;
+}
+
+.choice__input:focus-visible + .choice__label {
+  outline: 2px solid var(--focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-inner);
+}
+
+.choice__input:disabled {
+  cursor: not-allowed;
+}
+
+.choice__input:disabled + .choice__label {
+  border-style: dashed;
+  border-color: var(--fg-2);
+  color: var(--fg-2);
+}
+
+.vote__btn {
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* Case témoin : l'état « voté » ne repose pas sur la seule couleur du fond. */
+.vote__btn::before {
+  content: '';
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+}
+
+.vote__btn[aria-pressed='true']::before {
+  background: currentcolor;
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+
+.vote__btn[aria-pressed='true'] {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--paper);
+  text-decoration: none;
+}
+
+.tally {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.tally__list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.tally__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.tally__voters {
+  flex-basis: 100%;
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+}
+
+.tally__pending {
+  color: var(--fg-2);
+}
+
+/* Carte de rôle repliable */
+.rolecard {
+  border: 2px solid var(--line);
+  background: var(--panel);
+}
+
+.rolecard__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.rolecard__role {
+  font-family: var(--font-inscription);
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.rolecard__body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+/* Liste des joueurs */
+.players {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.prow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--tap);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.prow__name {
+  flex: 1 1 7rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.prow__state {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.prow__hidden {
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+}
+
+.prow--dead {
+  padding-inline: var(--space-2);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hairline) 6px 7px);
+  color: var(--fg-2);
+}
+
+.prow--dead .prow__name {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 2px solid var(--camp-colour, var(--ink));
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.chip--village {
+  --camp-colour: var(--village-day);
+}
+
+.chip--wolves {
+  --camp-colour: var(--wolves-day);
+}
+
+.chip--solo {
+  --camp-colour: var(--solo-day);
+}
+
+.chip__numeral {
+  font-family: var(--font-inscription);
+  font-weight: 900;
+}
+
+.chip__name {
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+/* Journal */
+.log {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.log__scroll {
+  max-height: 20rem;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--hairline);
+  background: var(--panel);
+}
+
+.log__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  max-width: var(--measure);
+  border: 2px solid transparent;
+}
+
+.log__item--new {
+  border-color: var(--accent-text);
+}
+
+.tag--new {
+  border-color: var(--accent-text);
+  background: var(--accent-text);
+  color: var(--bg);
+}
+
+.log__empty {
+  color: var(--fg-2);
+}
+
+/* Chat dans la partie */
+.chat__error,
+.chat__reason {
+  font-weight: 700;
+}
+
+.chat__error {
+  color: var(--accent-text);
+}
+
+.chat__reason {
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+}
+
+.game .chat__log {
+  max-height: 16rem;
+}
+
+/* Fin de partie et connexion fermée */
+.end,
+.closed {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-4) var(--space-7);
+  align-content: start;
+}
+
+.end__title,
+.closed__title {
+  font-family: var(--font-collage);
+  font-weight: 400;
+  font-size: var(--fs-xl);
+  line-height: 1.2;
+}
+
+.end__winner {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-5) calc(var(--space-5) + var(--cut));
+  background: var(--red);
+  color: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), 0 100%);
+}
+
+.end__label {
+  font-weight: 700;
+}
+
+/* Le bandeau de phase est collé en haut, le bandeau bas fixe en mobile : un élément focalisé
+   ne doit pas s'y cacher. */
+html:has(.game) {
+  scroll-padding-top: 6rem;
+}
+
+@media (max-width: 47.99rem) {
+  html:has(.game) {
+    scroll-padding-bottom: 4.5rem;
+  }
+}
+
+.end__name {
+  font-family: var(--font-collage);
+  font-size: clamp(1.9rem, 7vw, 3rem);
+  line-height: 1.1;
+  text-transform: capitalize;
+}
+
+.end__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+/* Trois lignes partagées (joueur, carte, état) : les cartes d'une rangée s'alignent même quand
+   un pseudo ou ses étiquettes passent sur plusieurs lignes. */
+.end__cell {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+
+.end__player {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.end__state {
+  padding-bottom: var(--space-4);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.closed__reason {
+  font-weight: 800;
+  font-size: var(--fs-md);
+  color: var(--accent-text);
+}
+
+/* Coupe en biais à chaque changement de phase : 420 ms, décorative, ne capte aucun clic.
+   Hors animation (et sous prefers-reduced-motion, où base.css coupe les animations) elle reste
+   invisible : le changement de fond est alors sec. */
+.cut {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--red);
+  color: var(--paper);
+  clip-path: polygon(-40% 0, -20% 0, -40% 100%, -60% 100%);
+}
+
+.cut__label {
+  font-family: var(--font-collage);
+  font-size: clamp(2rem, 12vw, 4.5rem);
+  line-height: 1;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cut {
+    animation: cut var(--dur-deal) var(--ease-out) both;
+  }
+}
+
+@keyframes cut {
+  0% {
+    visibility: visible;
+    clip-path: polygon(-40% 0, -20% 0, -40% 100%, -60% 100%);
+  }
+
+  35%,
+  65% {
+    visibility: visible;
+    clip-path: polygon(-40% 0, 140% 0, 120% 100%, -60% 100%);
+  }
+
+  100% {
+    visibility: visible;
+    clip-path: polygon(120% 0, 140% 0, 120% 100%, 100% 100%);
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .game__main {
+    padding-bottom: calc(var(--tap) + var(--space-5));
+  }
+
+  .phasebar__name {
+    font-size: var(--fs-lg);
+  }
+}
+
+.card--large .card__ghost {
+  font-size: min(4.25rem, 34cqi);
+}
+
+@media (min-width: 64rem) {
+  .game__cols--three > .game__col:nth-child(2) {
+    position: sticky;
+    top: 5.5rem;
+  }
+}
+
+.field__input:disabled {
+  border-style: dashed;
+  background: var(--panel);
+  color: var(--fg-2);
+  cursor: not-allowed;
+}
+
+/* Bandeau de connexion (salon, partie, fin) : pleine largeur, texte écrit, jamais la couleur seule. */
+.connbar:empty {
+  display: none;
+}
+
+.connbar__box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-block: 2px solid var(--accent-text);
+  background: var(--panel);
+  color: var(--fg);
+}
+
+.connbar__box--offline {
+  border-style: dashed;
+}
+
+.connbar__text {
+  font-weight: 800;
+}
+
+.send-notice {
+  max-width: var(--measure);
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+/* Révélation de l'arcane : panneau en ligne, pleine largeur, au-dessus de la partie. */
+.reveal {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+  border: 2px solid var(--accent-text);
+  background: var(--panel);
+  text-align: center;
+}
+
+.reveal__title {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.reveal__card {
+  width: min(100%, 20rem);
+  text-align: left;
+}
+
+.reveal__ack {
+  min-width: min(100%, 16rem);
+}
+
+/* « Cette nuit » : en tête de la zone d'action au jour. */
+.dawn {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 2px solid var(--line);
+  background: var(--bg);
+}
+
+.dawn__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+
+.dawn__none {
+  font-weight: 700;
+}
+
+.action:focus {
+  outline: none;
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-inner);
+}
