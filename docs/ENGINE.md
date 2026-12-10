@@ -171,6 +171,32 @@ client les traduit.
 | Effectif maximal et camp | 1 pour Le Bateleur (loups, `follower`), La Roue et Le Jugement (village). |
 | Compositions par défaut | Le Bateleur, La Roue et Le Jugement sont disponibles mais absents des compositions par défaut. |
 | Serveur | L'action `day` n'est pas encore relayée par le serveur. |
+| Simulateur : débat | Aucun. Les robots ne partagent aucune information privée (ni inspection, ni lien, ni rôle appris). Limite majeure de l'outil : elle désavantage le village. |
+| Simulateur : ordre des bulletins | Mélangé à la graine. Les pouvoirs de jour (Tempérance) jouent avant le bulletin de leur porteur. |
+| Simulateur : aucun choix valide | Le robot s'abstient : le pilote envoie `timeout` pour son étape. |
+| Simulateur : plafonds | 50 manches ou 5000 actions. Au-delà, la partie est « bloquée » et comptée comme anomalie. |
+| Simulateur : effectifs hors 6 à 12 | Base extrapolée : environ un loup pour quatre, rôles de la composition à 12 complétés par des Mats ; à 5 : un loup, La Papesse, La Mort, deux Mats. Proposition de l'outil uniquement. |
+| Simulateur : effet d'un pouvoir | Écart apparié (mêmes graines) du taux de victoire du village entre la composition avec le rôle et la même composition avec un Mat à sa place. |
+| Simulateur : « casse » | Un rôle casse si l'écart dépasse 10 points en valeur absolue avec un intervalle de confiance qui exclut 0, ou si le taux de victoire du village sort de [40 % ; 60 %], ou si le pouvoir n'est jamais utilisé. |
+| Simulateur : lecture de « casse » | Les robots désavantagent le village (pas de débat) : la base est presque toujours hors de [40 % ; 60 %], donc la condition de taux est vraie pour presque tous les arcanes. Le critère qui les départage est l'écart apparié. |
+| Simulateur : propositions de compositions | Une par effectif de 5 à 18, réglées pour un taux de victoire du village dans [40 % ; 60 %] face aux robots, couvrant les 22 arcanes. Jamais appliquées : `compositions.ts` reste au mainteneur, et 5 ou 13 à 18 supposeraient de changer `MIN_PLAYERS` et `MAX_PLAYERS`. |
+| Simulateur : graine et `--roles` | La graine d'une partie est dérivée de (graine, indice de la partie). Format de `--roles` : `ROLE[:n],...` (p. ex. `MOON:2,PRIESTESS`). |
+
+## Simulateur d'équilibrage
+
+Un outil de développement, dans `packages/shared/scripts/` (hors bundle, hors `dist`, hors seuil
+de couverture, mais testé), fait jouer des milliers de parties à des robots pour estimer ce que
+vaut chaque rôle à chaque effectif. Les robots ne décident que depuis `viewFor`, comme un
+joueur.
+
+```bash
+npm run simulate --workspace @wolfsona/shared -- --players 7 --games 2000 --seed 1
+npm run campaign --workspace @wolfsona/shared
+```
+
+Le rapport est dans [`EQUILIBRAGE.md`](EQUILIBRAGE.md) (méthode, limites, réponse à l'issue #16, effet de chaque arcane par effectif, propositions). L'outil ne modifie ni le moteur ni
+`compositions.ts` : il propose, le mainteneur décide. Ses propres choix (pas de débat, plafonds,
+définition de « casse »…) sont les lignes « Simulateur » du tableau ci-dessus.
 
 ## Ajouter un arcane
 

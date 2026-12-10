@@ -7,6 +7,12 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Simulateur d'équilibrage (`packages/shared/scripts/`, outil de développement : `npm run simulate`
+  et `npm run campaign` dans `@wolfsona/shared`) : des robots, qui ne décident que depuis `viewFor`,
+  jouent des milliers de parties à graine pour mesurer le taux de victoire par camp et l'effet de
+  chaque rôle. Rapport `docs/EQUILIBRAGE.md` : méthode, limites, réponse à l'issue #16 (composition à 7),
+  effet de chaque arcane par effectif et propositions de compositions de 5 à 18 joueurs,
+  sans changement de `compositions.ts` ni du moteur. Choix de l'outil à valider dans `docs/ENGINE.md`.
 - Trois arcanes (lot 5/5 de l'extension « 15 arcanes restants », qui est ainsi close : 22 arcanes
   sur 22) : I — Le Bateleur, X — La Roue de Fortune, XX — Le Jugement. Hors compositions par
   défaut. Mécanismes génériques : drapeau `follower` (un rôle de loups qui ne bloque pas la
