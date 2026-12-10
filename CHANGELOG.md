@@ -7,6 +7,17 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Client : l'hôte compose la partie au salon d'attente. Éditeur d'arcanes avec + et -, brouillon
+  local envoyé explicitement par « Annoncer la composition » (message `setRoles`), bouton
+  « Composition par défaut » (`setRoles` avec `null`), onglet « Arcanes » où tout le monde voit la
+  composition annoncée, « Lancer » indisponible tant que le brouillon n'est pas annoncé ou que le
+  nombre de rôles diffère de celui des connectés (pas de bot, pas de siège vide). Choix de
+  présentation à valider par le mainteneur : voir `docs/ENGINE.md`, section « Ce que le client ne
+  décide pas ».
+- Client : le pouvoir de jour de Tempérance est actif. Le panneau envoie l'action
+  `{ kind: 'day', targets: [], options: ['annul'] }` (`controller.useDayPower()`) sans écraser le
+  vote mémorisé ; le bouton est désactivé une fois la déclaration faite. Choix de présentation à
+  valider par le mainteneur : voir `docs/ENGINE.md`.
 - Le client web joue les 22 arcanes : formulaires d'action par rôle (nuit, pouvoir de mort, pouvoir
   de jour), les 17 événements de la vue, camp d'allégeance et conversion, fins solitaires (Le
   Pendu, Le Diable) et vote pondéré (L'Empereur). Choix de présentation à valider dans
