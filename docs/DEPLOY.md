@@ -168,8 +168,10 @@ Cloudflare (règle de limitation de débit) avant une exposition publique.
 
 Le client est un site statique produit par Vite (Preact) : pas de serveur à faire tourner. Les
 réglages de Cloudflare Pages ci-dessous sont ceux que le dépôt impose ; les noms exacts des
-champs du tableau de bord et la commande `wrangler pages deploy` sont **à vérifier** : ils ne
-sont pas couverts par la recherche documentaire du 2026-12-06.
+champs du tableau de bord sont **à vérifier** : ils ne sont pas couverts par la recherche
+documentaire. La syntaxe de `wrangler pages deploy` est confirmée
+(<https://developers.cloudflare.com/workers/wrangler/commands/pages/>, 2026-12-10) : voir
+« Premier déploiement ».
 
 | Réglage | Valeur |
 |---|---|
@@ -207,6 +209,227 @@ Points d'attention :
 - **Essai à blanc local** : `npm run build --workspace @wolfsona/client` puis
   `npm run preview --workspace @wolfsona/client` (port 4173, à ajouter à `CORS_ORIGINS` pour le
   tester contre un serveur local).
+
+### Premier déploiement (liste de contrôle)
+
+Déploiement automatisé par le workflow `.github/workflows/deploy.yml`, déclenché par un tag `v*`
+(le commit doit être un ancêtre de `origin/main`) ou à la main (`workflow_dispatch`, entrée
+booléenne `deployer_client`, `true` par défaut). Enchaînement : `npm ci`, `npm run check`,
+construction de `@wolfsona/shared`, `wrangler deploy` (Wrangler est celui du `package-lock.json`),
+construction du client avec `VITE_SERVER_URL`, puis
+`wrangler pages deploy packages/client/dist --project-name <nom> --branch main --commit-hash <sha>`
+(`<sha>` : le commit déployé), puis le smoke test. Toutes les sources citées ont été
+consultées le 2026-12-10 ; ce qui n'est pas confirmé est marqué **à vérifier**.
+
+- [ ] **1. Compte Cloudflare de l'organisation et accès.** Créer ou retrouver le compte de
+  l'organisation (<https://dash.cloudflare.com/sign-up>) et décider qui y a accès. Relever
+  l'identifiant du compte : section API de la page _Overview_ de Pages, ou guide « Find account
+  and zone IDs » (<https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/>).
+  Le détail des étapes du tableau de bord est **à vérifier**.
+- [ ] **2. Jeton d'API aux permissions minimales.** Créer un jeton _Custom_, limité au seul compte
+  de déploiement, avec deux permissions : **Edit Cloudflare Workers** (Worker,
+  <https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/>) et
+  **Account > Cloudflare Pages > Edit** (Pages,
+  <https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/>).
+  À vérifier : les noms exacts dans le tableau de bord (la page des permissions liste des
+  tableaux « Edit » et « Write »,
+  <https://developers.cloudflare.com/fundamentals/api/reference/permissions/>), l'éventuelle
+  permission nécessaire aux Durable Objects et à `workers.dev` (non traitées par ces pages), et
+  si `CLOUDFLARE_ACCOUNT_ID` est obligatoire avec un jeton multi-comptes. Le workflow le fournit de
+  toute façon.
+- [ ] **3. Secrets, variables et environnement GitHub.** Dans _Settings > Environments_, créer
+  l'environnement `production` avec des approbateurs requis (jusqu'à 6 ; un seul suffit pour
+  approuver) et une règle de déploiement limitée aux étiquettes (_Tag_) `v*`
+  (<https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>
+  ; les règles se déclarent par type de référence, le motif `v*` lui-même n'est pas confirmé par
+  la page : **à vérifier**). Avec cette règle, un lancement manuel doit choisir un tag `v*` comme
+  référence ; un lancement depuis une branche, `main` comprise, est refusé par l'environnement.
+  De préférence sur cet environnement :
+
+  | Nom | Type | Contenu |
+  |---|---|---|
+  | `CLOUDFLARE_API_TOKEN` | secret | le jeton de l'étape 2 |
+  | `CLOUDFLARE_ACCOUNT_ID` | secret | l'identifiant du compte |
+  | `SERVER_URL` | variable | adresse publique du serveur, sans barre finale (`https://wolfsona-server.<compte>.workers.dev`) ; sert aussi à `VITE_SERVER_URL` au build du client |
+  | `CLIENT_ORIGIN` | variable | origine exacte du client (`https://<projet>.pages.dev`), sans barre finale |
+  | `PAGES_PROJECT_NAME` | variable | nom du projet Pages de l'étape 4 |
+
+  La priorité environnement > dépôt > organisation entre variables de même nom n'est pas
+  confirmée par la documentation GitHub : ne pas définir le même nom à deux niveaux.
+- [ ] **4. Projet Pages et domaine.** Créer le projet **avant** le premier déploiement : sinon
+  `wrangler pages deploy` demande interactivement le nom et la branche de production, ce qui
+  bloque en CI. Depuis la racine :
+
+  ```bash
+  npx wrangler pages project create <nom> --production-branch main
+  ```
+
+  Que cette commande soit entièrement non interactive avec `--production-branch` est **à
+  vérifier** ; vérifier aussi avec `npx wrangler pages deploy --help`
+  (<https://developers.cloudflare.com/workers/wrangler/commands/pages/>). Pour commencer,
+  garder les domaines `*.pages.dev` (client) et `*.workers.dev` (serveur) ; si le nom du projet
+  est déjà pris, Cloudflare ajoute des caractères aléatoires à l'adresse
+  (<https://developers.cloudflare.com/pages/get-started/direct-upload/>) : relever l'adresse
+  réelle pour `CLIENT_ORIGIN`. Un domaine personnalisé pourra venir plus tard (il faudra alors
+  mettre à jour `CLIENT_ORIGIN`, `CORS_ORIGINS` et reconstruire le client).
+- [ ] **5. `SESSION_SECRET`.** Générer la valeur (32 caractères minimum) avec la commande de
+  l'étape A.3 ci-dessus, puis, depuis `packages/server` :
+  `npx wrangler secret put SESSION_SECRET`. Un secret n'est jamais supprimé par un déploiement
+  (<https://developers.cloudflare.com/workers/wrangler/commands/workers/>). L'ordre par rapport
+  au premier déploiement est **à vérifier** : la documentation dit que `secret put` crée une
+  version du Worker et la déploie immédiatement, sans dire ce qui se passe si le Worker n'existe
+  pas encore
+  (<https://developers.cloudflare.com/workers/configuration/secrets/>). Si la commande échoue
+  avant le premier déploiement, déployer d'abord (le Worker répond 500 tant que le secret manque
+  en production), puis poser le secret. La lecture du secret sur l'entrée standard (pipe) n'est
+  pas documentée : le coller à l'invite.
+- [ ] **6. `CORS_ORIGINS`.** Le workflow ne passe aucun `--var` à `wrangler deploy` (le découpage
+  d'une valeur contenant `:` n'est pas confirmé par la documentation,
+  <https://developers.cloudflare.com/workers/wrangler/commands/workers/> : **à vérifier**). La
+  valeur vient donc de `packages/server/wrangler.toml` (`[vars]`) : y mettre l'adresse réelle du
+  client (valeur publique, pas un secret), la committer, **avant** de tagger. Contrôler la valeur
+  réellement servie par le test de refus d'origine du smoke test.
+- [ ] **7. Fusion et tag.** Fusionner `develop` dans `main` par PR (voir
+  [CONTRIBUTING.md](../CONTRIBUTING.md)), puis, depuis `main` à jour :
+
+  ```bash
+  git checkout main && git pull
+  git tag v0.1.0            # exemple : le numéro vient du CHANGELOG
+  git push origin v0.1.0
+  ```
+
+  Le workflow démarre sur le tag, attend l'approbation de l'environnement `production`, puis
+  déploie. À défaut de nouveau tag : onglet _Actions_ > _Déploiement_ > _Run workflow_, en choisissant
+  comme référence (sélecteur « Use workflow from », choix d'un tag dans ce sélecteur : **à
+  vérifier**) un tag `v*` existant, déjà sur `main` (cocher ou non `deployer_client`). Un tag dont le commit n'est pas dans `main` est refusé par la garde ; la
+  disponibilité de `origin/main` après un `checkout` d'un tag est **à vérifier** (la documentation
+  GitHub consultée ne la couvre pas).
+- [ ] **8. Smoke test.** Lancé par le workflow en fin de déploiement ; à relancer à la main :
+
+  ```bash
+  npm run smoke --workspace @wolfsona/server -- --server <SERVER_URL> --origin <CLIENT_ORIGIN>
+  ```
+
+  Options : `--idle <secondes>` (attente sans trafic après la reprise, puis échange d'un message
+  de chat public entre les deux joueurs) et `--timeout <ms>`. Étapes :
+  `/health`, préflight CORS puis `POST /rooms`, création d'un salon, refus d'une WebSocket
+  d'origine non autorisée, arrivée de deux joueurs, `GET /rooms/:code`, déconnexion puis
+  reprise avec le jeton, départ. Codes de sortie : 0 = toutes les étapes ont réussi ; 1 = une étape a
+  échoué (son nom est affiché sur la ligne « ÉCHEC ») ; 2 = arguments invalides (l'usage est
+  affiché). Il ne crée qu'un salon. Les PR de réveil après hibernation (#22) et de limites d'abus
+  (#20) ne sont pas fusionnées : le smoke test passe sans elles, mais #20 pourrait limiter des
+  créations de salon répétées.
+- [ ] **9. Vérifications manuelles** : voir la section suivante.
+
+### Vérifications manuelles
+
+Ce que le smoke test **ne prouve pas**. Dans chaque cas, ouvrir `npx wrangler tail` (depuis
+`packages/server`) dans un terminal à part. La commande est documentée comme `npx wrangler tail`,
+avec des journaux en JSON structuré
+(<https://developers.cloudflare.com/workers/observability/logs/real-time-logs/>) ; l'option
+`--format` n'est pas documentée : **à vérifier** avec `npx wrangler tail --help`.
+
+**1. Hibernation réelle des WebSockets.** Les vérifications d'hibernation n'ont de sens
+qu'**après** la fusion de #22 (réveil après hibernation).
+
+1. Ouvrir deux onglets, créer un salon dans l'un, le rejoindre avec l'autre.
+2. Ne rien faire pendant plus longtemps que le délai d'éviction. Ce délai n'est pas chiffré par la
+   documentation (« a short period »,
+   <https://developers.cloudflare.com/durable-objects/best-practices/websockets/>) : **à
+   vérifier** ; attendre plusieurs minutes, valeur indicative non sourcée. L'option `--idle` du
+   smoke test attend ce délai sans trafic après la reprise, puis vérifie qu'un message de chat
+   public passe d'un joueur à l'autre.
+3. Envoyer un message de chat dans un onglet.
+4. Attendu : le message arrive dans l'autre onglet, sans que la connexion ait été coupée ni
+   rouverte ; l'état du salon (joueurs, chat) est intact. Le ping/pong automatique ne réveille pas
+   l'objet (même source) ; un journal dans le constructeur du Durable Object est visible dans le
+   tableau de bord, sa présence dans `wrangler tail` est **à vérifier**.
+
+**2. Alarmes après longue inactivité.**
+
+1. Lancer une partie à 6 onglets (6 joueurs minimum) et ne rien jouer pendant une nuit.
+2. Attendu : la phase avance seule (le réveil de phase est une alarme) ; au retour, les onglets
+   affichent la phase en cours, sans reconnexion manuelle.
+3. Créer un salon et l'abandonner ; attendu : il expire (salon vide, 15 minutes de lobby inactif
+   par défaut) et `GET /rooms/<code>` répond `404 {"code":"ROOM_NOT_FOUND"}`.
+4. Le retard d'exécution d'une alarme après longue inactivité n'est pas documenté : **à
+   vérifier** en notant l'heure attendue et l'heure constatée. L'exécution est garantie « au
+   moins une fois » ; une exception dans `alarm()` est rejouée avec un délai exponentiel, six fois
+   au plus (<https://developers.cloudflare.com/durable-objects/api/alarms/>).
+
+**3. Reprise après un déploiement.**
+
+1. Démarrer une partie à plusieurs onglets.
+2. Redéployer (tag ou lancement manuel) pendant la partie.
+3. Attendu : les clients se reconnectent automatiquement et envoient `resume` avec leur jeton ; la
+   vue de la phase en cours est restituée, la partie continue. Les mises à jour de code sont
+   différées jusqu'à 300 s par défaut (voir « Ce qui se passe à un déploiement »).
+4. Consigner le code de fermeture observé et si l'alarme de phase a survécu : deux points restés
+   **à vérifier** plus haut.
+
+### Retour arrière
+
+**Worker.** Depuis `packages/server` (Wrangler 3.40.0 ou plus ; documentation :
+<https://developers.cloudflare.com/workers/wrangler/commands/workers/>) :
+
+```bash
+npx wrangler versions list        # les 10 versions les plus récentes
+npx wrangler deployments list     # les 10 déploiements les plus récents, ceux qui servent du trafic
+npx wrangler rollback <VERSION_ID> --message "retour arrière"
+```
+
+Sans `VERSION_ID`, la cible est la version téléversée juste avant la dernière. Le retour arrière
+crée aussitôt un déploiement à 100 % de la version choisie
+(<https://developers.cloudflare.com/workers/configuration/versions-and-deployments/>).
+Limites :
+
+- seules les 100 versions les plus récentes sont restaurables ; les plus anciennes peuvent être
+  supprimées après 30 jours, sauf si elles sont déployées
+  (<https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/>) ;
+- **migrations de Durable Objects** : le retour arrière est bloqué si le cycle de vie d'une classe
+  (`exports` ou `migrations`) a changé entre la version active et la cible
+  (<https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/>). Ne
+  jamais compter dessus après une version qui ajoute ou renomme une classe ; corriger en avant ;
+- les données (stockage SQLite des salons) ne sont pas versionnées : un changement de format
+  d'instantané peut provoquer des erreurs après un retour arrière ;
+- **parties en cours** : l'effet d'un déploiement ou d'un retour arrière sur les WebSockets et les
+  objets actifs n'est pas documenté : **à vérifier**. Prévoir les mêmes coupures qu'à un
+  déploiement ; les clients reprennent avec leur jeton ;
+- si les secrets et variables sont figés par version n'est pas confirmé : **à vérifier**, et
+  contrôler `SESSION_SECRET` et `CORS_ORIGINS` après un retour arrière (le smoke test le fait en
+  partie).
+
+Relancer le smoke test ensuite.
+
+**Pages (client).** Aucune commande `wrangler` de retour arrière n'est documentée
+(`wrangler pages deployment delete` supprime un déploiement, ce n'est pas un retour arrière ;
+<https://developers.cloudflare.com/workers/wrangler/commands/pages/>). Deux voies :
+
+- relancer le workflow sur un tag antérieur : _Actions_ > _Déploiement_ > _Run workflow_ en
+  choisissant ce tag `v*` antérieur comme référence dans le sélecteur « Use workflow from »
+  (possibilité de choisir un tag dans ce sélecteur : **à
+  vérifier**). Ce déploiement refait aussi le Worker ; décocher le serveur n'est pas possible, seul
+  `deployer_client` existe ;
+- le bouton de retour arrière du tableau de bord Cloudflare Pages : **à vérifier**, il n'est pas
+  documenté sur les pages consultées.
+
+`npx wrangler pages deployment list --project-name <nom>` liste les déploiements.
+
+**Illustrations (build local).** Un build CI n'a pas les illustrations sous licence
+(`assets/arcanes/` est ignoré par git ; voir [ASSETS.md](ASSETS.md)) : le client publié par le
+workflow n'a que le repli typographique. Pour publier le client illustré, lancer _Run workflow_
+avec un tag `v*` comme référence et `deployer_client` décoché (`false`) (sinon il écraserait la version illustrée), puis, sur la machine qui a
+les `.webp` dans `assets/arcanes/` :
+
+```bash
+VITE_SERVER_URL=<SERVER_URL> npm run build --workspace @wolfsona/client
+CLOUDFLARE_ACCOUNT_ID=<ID> CLOUDFLARE_API_TOKEN=<JETON> \
+  npx wrangler pages deploy packages/client/dist --project-name <nom> --branch main
+```
+
+(ou `npx wrangler login` à la place des deux variables). `--branch main` déploie en production ;
+sans `--branch`, la documentation et un autre extrait se contredisent : le passer toujours. Tout
+déploiement ultérieur du workflow avec `deployer_client: true` remplace la version illustrée.
 
 ---
 
