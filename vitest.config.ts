@@ -26,6 +26,9 @@ export default defineConfig({
         '**/index.ts',
         'packages/server/src/core/testing/**',
         'packages/server/worker/testing/**',
+        // Point d'entrée du script des bots (arguments, signaux, sortie du processus) : comme
+        // `**/index.ts`, il n'est vérifié que de bout en bout.
+        'packages/server/src/bots/cli.ts',
       ],
       // Le moteur de règles est pur : il n'y a aucune excuse pour ne pas le couvrir.
       thresholds: {
