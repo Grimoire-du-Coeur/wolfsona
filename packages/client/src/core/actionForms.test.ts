@@ -11,6 +11,7 @@ import {
   buildAction,
   candidates,
   currentPrompt,
+  dayAction,
   dayPower,
   isOptionSpent,
   isSelectionComplete,
@@ -291,5 +292,22 @@ describe('actions', () => {
     expect(isSelectionComplete(lovers, 1)).toBe(false);
     expect(isSelectionComplete(lovers, 2)).toBe(true);
     expect(isSelectionComplete(lovers, 3)).toBe(false);
+  });
+});
+
+describe('dayAction', () => {
+  const temperance = (overrides: Partial<PlayerView> = {}) =>
+    viewAs('TEMPERANCE', { phase: 'day', ...overrides });
+
+  it('Tempérance vivante de jour : action day construite depuis la donnée', () => {
+    expect(dayAction(temperance())).toEqual({ kind: 'day', targets: [], options: ['annul'] });
+  });
+
+  it('null si morte, de nuit, ou sans pouvoir de jour', () => {
+    expect(
+      dayAction(temperance({ you: { id: 'p1', role: 'TEMPERANCE', alive: false, roleState: {} } })),
+    ).toBeNull();
+    expect(dayAction(temperance({ phase: 'night' }))).toBeNull();
+    expect(dayAction(viewAs('PRIESTESS', { phase: 'day' }))).toBeNull();
   });
 });

@@ -293,6 +293,7 @@ export function actionChoice(action: ClientAction): Pick<NightChoice, 'targets' 
     case 'vote':
       return { targets: action.target === null ? [] : [action.target], options: [] };
     case 'night':
+    case 'day':
       return { targets: action.targets, options: action.options ?? [] };
     case 'deathAction':
       return { targets: action.targets, options: [] };

@@ -225,6 +225,14 @@ describe('actionChoice', () => {
       options: ['save'],
     });
     expect(actionChoice({ kind: 'night', targets: [] })).toEqual({ targets: [], options: [] });
+    expect(actionChoice({ kind: 'day', targets: [], options: ['annul'] })).toEqual({
+      targets: [],
+      options: ['annul'],
+    });
+    expect(actionChoice({ kind: 'day', targets: ['p2'] })).toEqual({
+      targets: ['p2'],
+      options: [],
+    });
     expect(actionChoice({ kind: 'deathAction', targets: ['p3'] })).toEqual({
       targets: ['p3'],
       options: [],

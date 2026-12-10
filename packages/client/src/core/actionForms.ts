@@ -163,6 +163,13 @@ export function dayPower(view: PlayerView): ActionForm | null {
   return ROLE_FORMS[view.you.role].day;
 }
 
+/** Action de jour à envoyer, construite depuis la donnée du rôle ; `null` sans pouvoir de jour. */
+export function dayAction(view: PlayerView): ClientAction | null {
+  const form = dayPower(view);
+  if (form === null) return null;
+  return { kind: 'day', targets: [], options: [...form.options] };
+}
+
 /** C3 : passer = aucune cible, aucune option. */
 export function passAction(kind: PromptKind): ClientAction {
   return kind === 'vote' ? { kind: 'vote', target: null } : buildAction(kind, [], []);
