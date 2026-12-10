@@ -74,6 +74,23 @@ Avant de proposer une PR (elles visent `develop`, voir [CONTRIBUTING.md](CONTRIB
 npm run check   # format + lint + types + tests
 ```
 
+## Partie de test et bots
+
+Pour essayer le site seul, **sur un serveur local uniquement**, des bots rejoignent un salon
+existant (créé et lancé par un humain). Pas de bots dans les vraies parties : la commande refuse
+tout serveur qui n'est pas local, sans option pour passer outre.
+
+```bash
+npm run bots --workspace @wolfsona/server -- --url http://localhost:3000 --code ABCDE --count 4
+```
+
+Options principales : `--origin` (défaut `http://localhost:5173`, à déclarer dans `CORS_ORIGINS`
+du serveur), `--seed`, `--lang fr|en`, `--delay <ms>`, `--no-chat`,
+`--help`.
+
+Le guide complet, avec la grille d'observation de la première partie à 7 joueurs, est dans
+[docs/PLAYTEST.md](docs/PLAYTEST.md).
+
 ## Structure
 
 ```
@@ -82,7 +99,7 @@ wolfsona/
 │   ├── shared/   ← les règles du jeu : pur TypeScript, zéro dépendance, zéro réseau
 │   ├── server/   ← WebSocket, salons, état autoritaire des parties
 │   └── client/   ← l'interface
-├── docs/         ← conception, arcanes, architecture, déploiement
+├── docs/         ← conception, arcanes, architecture, déploiement, partie de test
 └── assets/       ← vide dans le dépôt (voir docs/ASSETS.md)
 ```
 
