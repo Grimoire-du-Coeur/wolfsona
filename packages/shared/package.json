@@ -12,6 +12,8 @@
     }
   },
   "scripts": {
-    "build": "tsc --build"
+    "build": "tsc --build",
+    "simulate": "tsc --build scripts && node scripts/dist/cli.js",
+    "campaign": "tsc --build scripts && node scripts/dist/campaign.js"
   }
 }
