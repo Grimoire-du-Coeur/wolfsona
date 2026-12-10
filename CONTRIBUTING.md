@@ -19,6 +19,16 @@ npm run check   # format + lint + types + tests
 
 La CI lance exactement ces commandes. Si ça passe chez toi, ça passe chez elle.
 
+Si ta PR touche l'équilibre d'un rôle (pouvoir, effectif maximal, composition), lance aussi le
+simulateur et joins ses chiffres à la PR :
+
+```bash
+npm run simulate --workspace @wolfsona/shared -- --players 7 --games 2000 --seed 1 --compare TOWER
+npm run campaign --workspace @wolfsona/shared   # le rapport complet, docs/EQUILIBRAGE.md
+```
+
+Voir [`docs/ENGINE.md`](docs/ENGINE.md) pour ses limites (robots sans débat).
+
 ## Branches et pull requests
 
 Deux branches durables, protégées : on n'y pousse jamais directement.
