@@ -1,6 +1,8 @@
 import { HANDLERS } from './handlers.js';
 import { ROLES, type RoleId } from './registry.js';
+import type { Camp } from './roles.js';
 import {
+  allegianceOf,
   at,
   findPlayer,
   type GameEvent,
@@ -16,6 +18,11 @@ export interface PlayerSummary {
   readonly alive: boolean;
   /** `null` tant que ce joueur n'a pas le droit de connaître ce rôle. */
   readonly role: RoleId | null;
+  /**
+   * Allégeance du joueur : connue de lui seul et de tous quand la partie est finie, `null`
+   * sinon (un converti l'est en secret, même mort, allié ou amoureux).
+   */
+  readonly camp: Camp | null;
 }
 
 /**
@@ -63,11 +70,29 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView | null
       .filter((id) => id !== me.id),
   );
 
+  // Rôles révélés par un événement visible de ce joueur (même filtre que le journal) : une
+  // révélation explicite, ou une mort (information déjà publique : le rôle d'un mort puis
+  // ressuscité reste affiché).
+  const visibleLog = state.log.filter((e) => e.visibleTo === 'all' || e.visibleTo.includes(me.id));
+  const revealed = new Set(
+    visibleLog.flatMap((e) =>
+      e.event.kind === 'roleRevealed' || e.event.kind === 'death' ? [e.event.player] : [],
+    ),
+  );
+
   const players = state.players.map((p) => ({
     id: p.id,
     alive: p.alive,
     role:
-      ended || !p.alive || p.id === me.id || partners.has(p.id) || isAlly(p.role) ? p.role : null,
+      ended ||
+      !p.alive ||
+      p.id === me.id ||
+      partners.has(p.id) ||
+      revealed.has(p.id) ||
+      isAlly(p.role)
+        ? p.role
+        : null,
+    camp: ended || p.id === me.id ? allegianceOf(p) : null,
   }));
 
   let yourTurn = false;
@@ -115,8 +140,6 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView | null
     allyChoices,
     pendingDeathAction,
     winner: phase.kind === 'ended' ? phase.winner : null,
-    events: state.log
-      .filter((e) => e.visibleTo === 'all' || e.visibleTo.includes(me.id))
-      .map((e) => e.event),
+    events: visibleLog.map((e) => e.event),
   };
 }

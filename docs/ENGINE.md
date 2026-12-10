@@ -17,7 +17,7 @@ d'actions et de la graine du générateur.
 
 | Fichier | Rôle |
 |---|---|
-| `registry.ts` | Les 7 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
+| `registry.ts` | Les 22 rôles : arcane, camp, priorité nocturne, effectif maximal. Des données. |
 | `handlers.ts` | Le pouvoir de chaque rôle : validation et résolution de son action. |
 | `compositions.ts` | La composition imposée pour chaque effectif, de 6 à 12. |
 | `engine.ts` | Les phases, la cascade des morts, la victoire. Ne connaît aucun rôle par son nom. |
@@ -29,6 +29,7 @@ d'actions et de la graine du générateur.
 | Action | Quand |
 |---|---|
 | `night` | Un joueur dont c'est l'étape soumet son choix (`targets`, `options`). Il peut changer d'avis tant que l'étape n'est pas résolue. |
+| `day` | Le jour, pouvoir d'un vivant (Tempérance). Ne clôt pas le vote. Refus dans l'ordre : `WRONG_PHASE`, `UNKNOWN_PLAYER`, `PLAYER_DEAD`, `NOT_YOUR_TURN` (rôle sans pouvoir de jour), puis validation du rôle. |
 | `vote` | Le jour, un vivant vote contre un joueur, ou blanc (`null`). |
 | `deathAction` | Un mort dont le pouvoir se déclenche (La Tour) choisit sa cible. |
 | `timeout` | Le minuteur du serveur a expiré : la phase se résout avec ce qui a été reçu. |
@@ -39,17 +40,25 @@ Le moteur n'a pas de minuteur : c'est le serveur qui décide quand une phase fin
 ## Le déroulement
 
 ```
+début de partie : onSetup (Le Monde reçoit la composition ; L'Empereur est révélé publiquement)
 nuit : étape par étape, dans l'ordre des priorités
-  └─ aube : les morts de la nuit tombent toutes ensemble
-       └─ morts en cascade (amoureux) → pouvoirs de mort (La Tour), un par un
-            └─ victoire ? sinon → jour
-jour : vote
-  └─ élimination → cascade → pouvoirs de mort → victoire ? sinon → nuit suivante
+  └─ aube : protections, puis résistances, puis morts, toutes ensemble
+       └─ morts en cascade (amoureux) → témoins (onWitness) → pouvoirs de mort (La Tour, L'Étoile), un par un
+            └─ victoire ? (d'abord les crochets `victory`, puis les camps) sinon → jour
+jour : pouvoirs de jour (`day`) et vote pondéré
+  └─ coup du vote → interception (Soleil, Tempérance) ? sentence levée : élimination → cascade → pouvoirs de mort → victoire ? sinon → nuit suivante
 ```
 
+- **Ordre des défenses** : sauvetage de La Mort (déjà appliqué pendant la nuit), puis
+  protections (`ctx.protections`, à l'aube), puis interception (`intercept`), puis résistances
+  innées (`onAttacked`). Une résistance n'est
+  consommée que si l'attaque porte vraiment.
 - **Les morts de la nuit ne tombent qu'à l'aube.** Une victime des loups qui agit plus tard dans
   la nuit (La Papesse) agit encore. La Mort voit donc la victime et peut la sauver.
 - **La victoire n'est vérifiée qu'une fois toute la cascade résolue**, tir de La Tour compris.
+  `checkVictory` consulte d'abord le crochet `victory` de chaque joueur (mort ou vif, dans l'ordre
+  des joueurs ; le premier résultat non nul l'emporte), puis : plus aucun vivant (`none`), le couple
+  mixte seul debout (`lovers`), le village, les loups.
 
 ## Les erreurs
 
@@ -63,7 +72,7 @@ client les traduit.
 | Situation | Choix actuel |
 |---|---|
 | Fin du vote du jour | Dès que tous les vivants ont voté, le vote est clos : plus personne ne peut changer d'avis. Idem pour l'étape des loups. |
-| Victoire des loups | Quand il ne reste que des loups, pas dès la parité loups / villageois. |
+| Victoire des loups | Quand il reste un hostile (allégeance loups) et que tous les vivants ont un **rôle** de loup, pas dès la parité loups / villageois. |
 | Égalité au vote du jour | Personne n'est éliminé. |
 | Égalité au vote des loups | Tirage au sort parmi les plus votés. Aucun vote : pas de victime. |
 | Cupidon | Peut se lier lui-même. S'il ne choisit pas à temps, personne n'est lié. |
@@ -71,20 +80,163 @@ client les traduit.
 | La Mort | Peut se sauver elle-même, et utiliser ses deux potions la même nuit. |
 | L'Ermite | `options: ['peek']` : aperçoit un loup tiré au sort. Le risque d'être repéré n'est **pas encore** modélisé. |
 | La Tour | Peut ne viser personne. Son minuteur expiré : elle ne tire pas. |
-| Fin de partie | Tous morts : `none`. Le couple mixte gagne s'il est le dernier debout. |
+| Fin de partie | Tous morts : `none`. Le couple mixte (mixte selon l'allégeance) gagne s'il est le dernier debout. |
 | Rôles révélés | Le rôle d'un mort est public. Tout est révélé à la fin. |
 | Compositions | Proposées, non tirées d'un document : à éprouver en jouant. |
+| L'Impératrice : auto-protection | Peut se protéger elle-même. |
+| L'Impératrice : poison | Bloque aussi le poison de La Mort, pas seulement les loups. |
+| L'Impératrice : portée | Les attaques de la nuit seulement : ni vote, ni tir de La Tour, ni chagrin d'amour. |
+| L'Impératrice : remise à zéro | Une nuit sans protection remet à zéro l'interdiction de reprendre la même cible. |
+| L'Impératrice : priorité | 20 : elle agit avant les loups. |
+| L'Impératrice : application | La protection s'applique à l'aube : La Mort voit quand même la victime et peut gaspiller sa potion. |
+| L'Impératrice : information | Aucun retour : personne n'apprend si la protection a servi. |
+| Le Chariot : « attaque » | Un coup d'un pouvoir (loups, poison, tir de La Tour). Le vote n'en est pas un (la survie publique serait une certitude) ; le chagrin d'amour non plus. |
+| Le Chariot : cumul | Loups et poison la même nuit : la première attaque est encaissée, la seconde tue. |
+| Le Chariot : discrétion | Seul lui le sait (événement privé `attackSurvived`). |
+| La Force : loups | Ne résiste qu'une fois, et seulement à une attaque du camp des loups (jugé par camp de l'agresseur). Poison, tir de La Tour et vote la tuent. |
+| La Force : information | Les loups vivants apprennent que leur proie a résisté (`attackSurvived`). |
+| Ordre des défenses | Sauvetage de La Mort, puis protection, puis résistance innée. |
+| Effectif maximal | 1 pour L'Impératrice, Le Chariot et La Force. |
+| Compositions par défaut | Les trois rôles sont disponibles mais absents des compositions par défaut. |
+| Le Monde : information | Reçoit avant la nuit 1 un événement privé `composition` : tous les rôles de la partie, doublons et son propre rôle compris, triés dans l'ordre du registre (jamais l'ordre des joueurs). |
+| Le Monde : composition | Figée au départ : elle n'est pas mise à jour quand des joueurs meurent. Aucune action. |
+| La Justice : verdict | Quand le vote tue directement un joueur et qu'elle est vivante (et n'est pas la condamnée), événement privé `verdict` : sentence juste ou non, et au moins un loup a voté contre lui. Ne nomme personne. |
+| La Justice : « juste » | Le condamné n'est pas du camp village, jugé par son allégeance (`allegianceOf`) : un loup converti par Le Pape exécuté est une sentence injuste. `wolfVote` lit aussi l'allégeance des votants. |
+| La Justice : portée | Ni chagrin d'amour, ni tir de La Tour, ni vote sans élimination. Le verdict est posé avant la cascade de chagrin. |
+| La Justice : pesée des voix | Le rôle des morts étant public, le verdict nu n'apprendrait rien : on y ajoute si un loup a voté (`wolfVote`). |
+| L'Étoile : déclenchement | À sa mort, quelle qu'en soit la cause (loups, poison, vote, tir de La Tour, chagrin d'amour). |
+| L'Étoile : révélation | Révèle à tous, loups compris, le rôle exact d'un joueur vivant autre qu'elle (événement public `roleRevealed`). Peut s'abstenir ; minuteur expiré : rien. Le rôle révélé reste visible de tous. |
+| L'Étoile : ordre et issue | Avec La Tour, l'ordre dans la file est l'ordre des morts. Elle agit même si l'issue de la partie est déjà jouée. |
+| Effectif maximal et camp | 1 pour Le Monde, La Justice et L'Étoile ; tous trois du camp village. |
+| Compositions par défaut | Le Monde, La Justice et L'Étoile sont disponibles (`createGameWithRoles`) mais absents des compositions par défaut. |
+| L'Empereur : camp et effectif | Village, 1 au plus. |
+| L'Empereur : publicité | Public pour tous, loups compris, dès avant la nuit 1 (événement public `roleRevealed` posé par `onSetup`). Certitude assumée, payée par le fait d'être la cible évidente des loups. |
+| L'Empereur : poids | Bulletin de poids 2 (`voteWeight`). Une égalité pondérée n'élimine personne. |
+| L'Empereur : La Justice | Elle voit les bulletins bruts, sans pondération. |
+| L'Empereur : mort | Mort, il ne vote plus. |
+| Tempérance : forme | Pouvoir de jour réactif (action `day`, `options: ['annul']`). Alternative écartée : une décision de nuit, à l'aveugle. |
+| Tempérance : moment | À déclarer avant la clôture : le vote se clôt au dernier bulletin, elle peut donc retenir le sien. |
+| Tempérance : déclaration | Secrète (aucun événement) ; l'effet joue à la clôture (dernier bulletin ou `timeout`). |
+| Tempérance : annonce | Événement public et anonyme `sentenceLifted`. |
+| Tempérance : consommation | Consommée seulement si elle épargne quelqu'un ; la déclaration expire avec le jour. |
+| Tempérance : soi-même | Peut s'épargner. |
+| Tempérance : sentence levée | Aucune mort : ni Justice, ni Tour, ni Étoile, ni chagrin. |
+| Tempérance : portée | Ne couvre que le vote. |
+| Le Soleil : cible | Pas lui-même. |
+| Le Soleil : répétition | Pas deux nuits de suite ; une nuit sans choix remet à zéro. |
+| Le Soleil : information | Immunité secrète. Alternative écartée : une annonce publique à l'aube. |
+| Le Soleil : votes | Les votes contre l'immunisé sont acceptés ; s'il est en tête, personne n'est éliminé et `sentenceLifted` est public. |
+| Le Soleil : durée | Tient si Le Soleil meurt cette nuit ; ne vaut que pour le jour du même tour. |
+| Le Soleil : portée | Ne protège que du vote. |
+| Le Soleil : loups | Peut immuniser un loup. |
+| Le Soleil : priorité | 60 : après La Papesse, avant La Mort. |
+| Soleil + Tempérance | Le premier dans l'ordre des joueurs écarte le coup ; l'autre n'est pas consommé. |
+| Effectif maximal et camp | 1 pour L'Empereur, Tempérance et Le Soleil ; tous trois du camp village. |
+| Compositions par défaut | L'Empereur, Tempérance et Le Soleil sont disponibles mais absents des compositions par défaut. |
+| Gagnants `hangedMan` et `devil` | Deux valeurs de plus pour `Winner` : le Pendu et le Diable gagnent seuls, ni avec le village, ni avec les loups. |
+| Le Pendu : victoire | Seulement sur condamnation **directe** par le vote du village (événement `death` de cause `vote`). Vérifiée après la cascade et les pouvoirs de mort ; prioritaire sur toute autre victoire (crochet `victory`, consulté en premier). |
+| Le Pendu : sentence levée | Une sentence levée (Tempérance, Soleil) n'est pas une mort : pas de victoire. |
+| Le Pendu : amoureux | Amoureux, il gagne seul : si le chagrin emporte son partenaire ou vide la table, `hangedMan` l'emporte quand même. |
+| Le Pendu : vivant | Il ne bloque pas la victoire du village (pas de `threat`) ; seule la condition des loups (tous les vivants ont un rôle de loup) est empêchée par sa présence. |
+| Le Diable : priorité | 80, après La Mort : au moment où elle choisit, l'attaque du Diable n'existe pas encore. Elle ne la voit pas et son soin ne l'annule pas (il n'annule que les attaques de source loups). |
+| Le Diable : défenses | L'Impératrice la bloque ; Le Chariot l'encaisse ; La Force y succombe (la source est solo, pas loups) ; aucune immunité (le Soleil ne couvre que le vote). |
+| Le Diable : meute | Camp `solo` : absent de la meute, du tour des loups et du chat des loups, qui ne le connaissent pas et qu'il ne connaît pas. L'Ermite n'aperçoit jamais que de vrais loups. |
+| Le Diable : victoire | Dernier vivant seulement. Tant qu'il vit, le village n'a pas gagné (`threat`) ; les loups ne gagnent pas non plus (un vivant sans rôle de loup). Diable et dernier loup : la partie continue ; si les deux meurent ensemble, `none`. |
+| Le Diable : amoureux | Un amoureux lié au Diable ne peut gagner que par `lovers` (couple mixte seul debout), jamais avec lui. |
+| La Papesse : camps apparents | Elle lit `appearsAs` avant l'allégeance : Le Pendu paraît du village, Le Diable des loups. Un converti montre son nouveau camp. |
+| Le Pape : usage | Une fois dans la partie, n'importe quelle nuit. S'abstenir (aucune cible) ne consomme pas le pouvoir. Pouvoir consommé (`conversionUsed`) → `ABILITY_SPENT`. L'effet est définitif, même après la mort du Pape. |
+| Le Pape : cibles | Tout autre vivant. Un villageois visé est prévenu comme les autres (il apprend « ton camp est village »). Un solitaire (Pendu, Diable) est inconvertible : le pouvoir est consommé sans effet ni événement. |
+| Le Pape : information | Silence envers le Pape : il n'apprend rien (même pas si la cible était inconvertible). Le converti reçoit l'événement privé `converted` et n'apprend que son nouveau camp, jamais l'auteur. |
+| Allégeance contre rôle | Ce qui juge un camp lit l'allégeance (`allegianceOf` : victoire, couple mixte, La Justice, Papesse, vote de loup) ; ce qui juge qui agit ou qui attaque lit le **rôle** (`campOf` : meute, chat, La Lune, L'Ermite, source d'une attaque de loups pour La Mort et La Force). |
+| Loup converti | Reste dans la meute : il agit et vote avec elle, et compte comme loup pour La Mort et La Force. Mais il gagne avec le village. Le dernier loup converti donne la victoire au village ; un converti seul face aux vrais loups : `wolves` (tous les vivants ont un rôle de loup). Un couple loup converti + villageois n'est plus mixte. |
+| `PlayerSummary.camp` | Allégeance d'un joueur, visible de lui seul et de tous en fin de partie (`null` sinon, même mort, allié ou amoureux) : un converti l'est en secret. |
+| Effectif maximal et camp | 1 pour Le Pape (village), Le Pendu et Le Diable (solo). |
+| Compositions par défaut | Le Pape, Le Pendu et Le Diable sont disponibles mais absents des compositions par défaut. |
+| Le Bateleur : camp | Camp loups, mais hors meute (`knowsAllies: false`) : ni vu ni voyant, absent du chat des loups ; les loups peuvent le dévorer. Marqué `follower` : il ne bloque pas la victoire du village, même seul survivant. |
+| Le Bateleur : illusion | Inverse le camp apparent de la cible (`Player.disguise`), valable la seule nuit en cours ; prioritaire sur `appearsAs` et sur une conversion. Trompe tout pouvoir d'enquête : La Papesse et la sonde de La Roue. |
+| Le Bateleur : cible | Soi-même permis, jamais le même joueur deux nuits de suite (une nuit sans choix remet à zéro). Aucun retour pour lui, la cible ni l'enquêteur. Lui-même paraît du camp des loups. |
+| Le Bateleur : La Justice | Son allégeance est loups : son bulletin compte comme un vote de loup (`wolfVote`) et son exécution est une sentence juste. |
+| Le Bateleur : priorité | 45 : après le tour des loups, avant La Papesse. |
+| La Roue : tirage | À la résolution de la nuit, après le choix d'une cible à l'aveugle : `rng` n'existe pas dans `startNight`. Liste fixe `[PRIESTESS, EMPRESS, SUN]`, tirage uniforme. Pas de tirage sans cible ; jamais elle-même. |
+| La Roue : pouvoirs d'origine | Aucune de leurs contraintes (pas d'interdiction de reprendre la même cible). |
+| La Roue : information | Elle apprend le pouvoir tiré (événement privé `fortune`), pas s'il a servi. |
+| La Roue : durée | Protection et immunité tiennent si elle meurt cette nuit. |
+| La Roue : Soleil et Tempérance | Le premier dans l'ordre des joueurs écarte le coup (même `intercept`). |
+| La Roue : priorité | 55 : après La Papesse, avant Le Soleil. |
+| Le Jugement : moment | Priorité 90, en dernier ; le retour a lieu à l'aube. Le ressuscité n'est ni ciblable ni acteur cette nuit. |
+| Le Jugement : cibles | Seuls les morts d'avant cette nuit, tout mort éligible, loup compris. S'abstenir ne consomme pas le pouvoir. |
+| Le Jugement : ressuscité | Garde rôle, allégeance (conversion comprise) et ressources dépensées (potions, bouclier du Chariot, résistance de La Force, conversion du Pape). La Tour et L'Étoile se déclenchent de nouveau à une seconde mort. |
+| Le Jugement : amoureux | Le lien d'amour reste, mais le partenaire reste mort. |
+| Le Jugement : information | Son rôle reste public. Annonce publique et anonyme `revived`. Elle tient si Le Jugement meurt cette nuit. |
+| Effectif maximal et camp | 1 pour Le Bateleur (loups, `follower`), La Roue et Le Jugement (village). |
+| Compositions par défaut | Le Bateleur, La Roue et Le Jugement sont disponibles mais absents des compositions par défaut. |
+| Serveur | L'action `day` n'est pas encore relayée par le serveur. |
 
 ## Ajouter un arcane
 
 1. Ajouter son identifiant à `RoleId` et son entrée dans `ROLES` (`registry.ts`).
 2. Écrire son gestionnaire dans `handlers.ts` : `night` s'il agit la nuit, `onDeath` s'il agit
-   en mourant, `initialState` s'il a des ressources à suivre.
+   en mourant, `onAttacked` s'il résiste, `initialState` s'il a des ressources à suivre, `onSetup` s'il agit à la création de la partie,
+   `onWitness` s'il réagit à une mort réelle, `day` s'il a un pouvoir de jour, `intercept` s'il
+   écarte les coups d'un tiers.
 3. Ajouter sa description FR et EN dans `i18n.ts`.
 4. Écrire ses tests, en particulier ses combinaisons avec les autres rôles.
 
+- `onAttacked(state, target, hit)` : résistance passive. Appelé quand un coup (`hit` : `cause`
+  et `source`, le rôle agresseur ou `null` pour le vote) devrait tuer `target`. Renvoie le nouvel
+  état si le coup est encaissé (le gestionnaire pose lui-même ses événements privés, p. ex.
+  `attackSurvived`), `null` sinon. Le chagrin d'amour n'y passe jamais.
+- `onSetup(state, player)` : appelé à la création de la partie, avant la nuit 1, pour chaque joueur
+  qui porte le rôle. Renvoie le nouvel
+  état (le gestionnaire pose lui-même ses événements privés, p. ex. `composition`).
+- `onWitness(state, witness, death)` : appelé pour chaque vivant témoin d'une mort réelle ; `death`
+  est un `DeathReport` (`player`, `role`, `cause`, `votes`). `votes` porte les bulletins du village
+  si la cause est le vote, `null` sinon. Renvoie le nouvel état (p. ex. `verdict`).
+- `view.ts` dérive la visibilité du rôle des événements `roleRevealed` visibles : un rôle révélé
+  publiquement (L'Étoile) devient visible de tous sans toucher au moteur.
+- `voteWeight` (registre, déclaratif) : poids du bulletin du rôle au dépouillement du vote (1 par
+  défaut). Les témoins reçoivent les bulletins bruts.
+- `intercept(state, holder, target, hit)` : un tiers écarte un coup. Consulté par `strike` pour
+  chaque joueur, dans l'ordre des joueurs, avant `onAttacked` ; le premier qui renvoie un état
+  l'emporte, les suivants ne sont pas consultés, et aucune résistance n'est consommée.
+- `day` (`validate`, `resolve`) : pouvoir de jour, exercé par l'action `day` sans nouvelle phase ;
+  il ne clôt pas le vote.
+- `ctx.protections` : dans `night.resolve`, ajouter un joueur à la liste le met à l'abri des
+  attaques de la nuit ; l'aube écarte les coups qui le visent.
+
+- `victory(state, holder)` (gestionnaire) : victoire propre. Consulté par `checkVictory` pour chaque
+  joueur de la partie, mort ou vif, dans l'ordre des joueurs, avant toute autre condition ; le
+  premier résultat non nul (un `Winner`) l'emporte, `null` = rien. Ajouter un gagnant = une valeur
+  de plus dans `Winner`.
+- `threat` (registre, déclaratif) : tant qu'un joueur vivant porte ce rôle, le village n'a pas
+  gagné, même sans aucun loup (Le Diable).
+- `appearsAs` (registre, déclaratif) : le camp que voient les pouvoirs d'enquête au lieu de
+  l'allégeance réelle (La Papesse). Le Bateleur le contourne par `Player.disguise`.
+- `Player.camp` et `allegianceOf(player)` : `camp` n'existe que pour un joueur converti ; on lit
+  toujours `allegianceOf` (camp imposé, sinon camp du rôle), jamais le champ directement : un
+  instantané ancien ne l'a pas. Règle : ce qui juge un camp lit l'allégeance, ce qui juge qui
+  agit ou qui attaque lit le rôle (`campOf`).
+- `follower` (registre, déclaratif) : le rôle sert son camp sans compter parmi les hostiles qui
+  empêchent la victoire du village (Le Bateleur).
+- `Player.disguise` (`{ camp, round }`) et `apparentCampOf(state, player)` : le camp que montre un
+  joueur aux pouvoirs d'enquête. Le masque ne vaut que pour le tour en cours et prime sur
+  `appearsAs` et l'allégeance ; les enquêtes lisent `apparentCampOf`. Jamais projeté dans `viewFor`.
+- Événements `revived` (public, anonyme : un mort revient) et `fortune` (privé : le pouvoir tiré
+  par La Roue). Aides partagées dans `handlers.ts` : `inspect` (apprendre le camp apparent),
+  `shelter` (mettre à l'abri des attaques de la nuit), `immunityIntercept` (immunité au vote,
+  `lit` / `litRound`) et `isPackWolf` (loup de la meute : rôle loups qui connaît ses alliés).
+
 `engine.ts` ne doit pas changer. S'il le faut, c'est que le moteur manque d'un point
-d'extension : à discuter avant d'écrire le `if`.
+d'extension : à discuter avant d'écrire le `if`. Les lots précédents ont justement ajouté des
+extensions génériques, réutilisables sans que le moteur nomme un rôle : `strike` (porte les coups
+et consulte `onAttacked`), `protections` (`NightPhase.protections`, lu de façon tolérante dans
+un instantané plus ancien), et, pour VIII, XVII et XXI, les crochets `onSetup` et `onWitness`
+ainsi que la lecture des événements `roleRevealed` par `view.ts`. Le lot 3 (IV, XIV, XIX) ajoute
+`voteWeight`, `intercept` et `day`, eux aussi génériques et réutilisables par les lots suivants.
+Le lot 4 (V, XII, XV) ajoute `victory`, `threat`, `appearsAs`, `Player.camp` et `allegianceOf` :
+ces extensions sont elles aussi génériques et réutilisables. Le lot 5 (I, X, XX) a clos
+l'extension avec `follower`, `Player.disguise` / `apparentCampOf`, les événements `revived` et
+`fortune` et les aides `inspect`, `shelter`, `immunityIntercept` et `isPackWolf`.
 
 ## Le salon et le serveur
 
@@ -118,3 +270,43 @@ dans le commentaire en tête de `room.ts`).
 | `playAgain` | Hôte seulement, partie terminée seulement. Mêmes membres (déconnectés compris) et même code ; la partie repart du salon d'attente. **Tout le chat est vidé** : on ne conserve ni messages de loups, ni messages de morts |
 | Minuteur | Une seule échéance par phase ; au `timeout`, une seule résolution, puis l'échéance est réarmée même si le moteur échoue (pas de boucle chaude) |
 | Échéance visible | Une étape de nuit n'est communiquée qu'au joueur dont c'est le tour ; publique le jour et pendant les pouvoirs de mort ; aucune en fin de partie |
+
+## Ce que le client ne décide pas
+
+Le client web (`packages/client`) **n'introduit aucune règle**. Il affiche la vue
+(`viewFor`), le salon et le chat que le serveur lui envoie, et il envoie des intentions ; le
+serveur les valide et reste seul juge. Ce qui suit n'est donc pas du moteur : ce sont des
+**choix de présentation** qui ressemblent à des règles, listés ici pour qu'on ne les prenne pas
+pour telles. Chacun est à valider par le mainteneur.
+
+| Sujet | Choix de présentation |
+|---|---|
+| L'aube | Ce n'est **pas une phase du moteur** (les phases restent `night`, `day`, `deathTriggers`, `ended`). C'est un récapitulatif **dérivé des événements de la vue** : les morts (`death`) entre le dernier `phaseStarted` de la nuit et celui du jour courant (`nightDeaths`, dans `core/gameView.ts`). Rien n'est calculé de plus que ce que la vue contient |
+| Révélation du rôle | Un **écran local** « voici ton arcane », montré à la manche 1 tant que le joueur n'a pas accusé réception. L'accusé est **mémorisé dans le navigateur** (`wolfsona.reveal.<CODE>`, avec l'identifiant du joueur) pour ne pas rejouer la révélation à la reprise de session, et effacé au retour au salon. Il n'a **aucun effet sur le minuteur** : le serveur ne sait rien de cet accusé, la nuit avance même si le joueur n'a pas fermé l'écran |
+| Candidats proposés | Les **joueurs vivants**, soi exclu sauf pour le formulaire qui l'autorise (Les Amoureux), et sans les joueurs du même rôle que soi quand le formulaire le demande (loups : aucun allié proposé, reflet du refus `INVALID_TARGET` du moteur). C'est un confort d'affichage : le serveur revalide la cible (`INVALID_TARGET`, `PLAYER_DEAD`, `NOT_YOUR_TURN`...) et son refus est affiché traduit |
+| Canaux de chat | Le client **reflète** les règles du chat ci-dessus (public fermé la nuit, loups vivants la nuit, morts entre eux) pour ne proposer et ne griser que ce qui sera accepté ; il affiche aussi en lecture seule tout canal où un message est arrivé. Le **serveur tranche** : un message refusé revient en `CHAT_CLOSED` ou `CHAT_FORBIDDEN` |
+| Tempérance | Le panneau du pouvoir de jour est **affiché mais désactivé**, avec la raison écrite, tant que le serveur ne relaie pas l'action `day` ; le client n'envoie rien. Alternative écartée : le masquer. À valider par le mainteneur |
+| Décompte pondéré | Le décompte des voix applique `voteWeight` du registre, **pour les seuls rôles que la vue révèle** (un votant dont le rôle est caché compte 1). Le serveur reste seul juge du résultat. À valider par le mainteneur |
+| Rôle public | Un rôle est public quand la vue contient un `roleRevealed` ou un `death` pour ce joueur (`publicRoles`). Un rôle public n'est **pas un « allié »** : la relation « allié » est réservée aux rôles que la vue révèle sans qu'ils soient publics. À valider par le mainteneur |
+| Candidats et pouvoirs épuisés | Pour Le Jugement, les candidats sont les **morts** ; la cible de la veille (Impératrice, Bateleur, Soleil) est désactivée d'après `roleState` ; un pouvoir épuisé (Pape, Jugement, potions de La Mort) est désactivé d'après `roleState`. Simple reflet des refus `INVALID_TARGET` et `ABILITY_SPENT` : le serveur revalide. À valider par le mainteneur |
+| Camp affiché | Le camp montré est l'**allégeance** quand la vue la donne (soi, ou tout le monde en fin de partie), sinon le camp du rôle visible ; quand les deux diffèrent, le joueur est marqué « converti ». À valider par le mainteneur |
+| Vainqueur solitaire | Le vainqueur `hangedMan` ou `devil` est nommé par le **porteur du rôle** dans la vue finale (`soloWinner`) ; aucun marquage « gagnant » par joueur n'est fait. À valider par le mainteneur |
+| L'aube et les retours | Le récapitulatif de l'aube liste aussi les **retours à la vie** (`revived`, `nightRevivals`), pas seulement les morts. À valider par le mainteneur |
+| Inspection | L'inspection est phrasée « paraît du camp » (le camp est apparent : Bateleur, `appearsAs`), et la cause d'une mort de nuit reste neutre (`cause.night`). À valider par le mainteneur |
+| `attackSurvived` | L'événement est phrasé **différemment pour soi et pour les autres** (la cible et les loups de la meute le reçoivent). À valider par le mainteneur |
+| Chat des loups | Il n'est proposé qu'à la **meute** : rôle de camp loups **et** `knowsAllies`, comme `isWolfChannelMember` du serveur. Le Bateleur et Le Diable n'y ont pas accès. À valider par le mainteneur |
+| Événement inconnu | Un événement que le parseur ne connaît pas fait **refuser la vue entière** (inchangé). À valider par le mainteneur |
+
+### Questions ouvertes
+
+- Aucune ambiguïté de règle n'a été rencontrée en écrivant le client ; rien n'est tranché ici à
+  la place du moteur. Si le comportement du serveur change pour l'un des points ci-dessus (par
+  exemple le chat des morts en fin de partie), le client devra être aligné : il recopie ces
+  règles, il ne les déduit pas.
+- **Manque hors client : l'action `day` n'est pas relayée.** Le moteur la connaît (Tempérance), mais
+  `ClientAction` (`messages.ts`), `parseAction` et `toEngineAction` (`room.ts`) ne la portent pas.
+  Tant que cela n'est pas fait côté protocole et serveur, le panneau de Tempérance reste désactivé.
+- **Manque hors client : les 15 arcanes ne sont jamais distribués.** Aucun d'eux n'est dans
+  `COMPOSITIONS`, et le serveur Node (`createServer`) n'accepte pas d'option `createGameFn` pour
+  forcer une composition. Une vraie partie n'en tire donc aucun ; seul le banc d'essai
+  (`core/testing/harness.ts`) les joue.

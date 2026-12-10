@@ -6,7 +6,7 @@
 
 `Temps réel` · `6 à 12 joueurs` · `Sans inscription` · `TypeScript`
 
-[Conception](docs/DESIGN.md) · [Les Arcanes](docs/ARCANES.md) · [Architecture](docs/ARCHITECTURE.md) · [Moteur](docs/ENGINE.md) · [Contribuer](CONTRIBUTING.md)
+[Conception](docs/DESIGN.md) · [Système de design](docs/DESIGN-SYSTEM.md) · [Les Arcanes](docs/ARCANES.md) · [Architecture](docs/ARCHITECTURE.md) · [Moteur](docs/ENGINE.md) · [Contribuer](CONTRIBUTING.md)
 
 [![CI](https://github.com/Grimoire-du-Coeur/wolfsona/actions/workflows/ci.yml/badge.svg)](https://github.com/Grimoire-du-Coeur/wolfsona/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
@@ -68,6 +68,13 @@ cp .env.example .env
 npm run dev
 ```
 
+`npm run dev` (`scripts/dev.mjs`) lance le serveur (<http://localhost:3000>) et le client web
+(<http://localhost:5173>) ensemble, chaque sortie préfixée de son nom ; Ctrl+C arrête les deux.
+Ouvrir le client, créer une partie, puis la rejoindre avec le code depuis d'autres onglets ou
+téléphones. Le client lit `VITE_SERVER_URL` (voir `.env.example`) ; sans elle, il vise
+`http://localhost:3000`. Les illustrations d'arcanes ne sont pas dans le dépôt : sans elles, les
+cartes ont un repli typographique ([docs/ASSETS.md](docs/ASSETS.md)).
+
 Avant de proposer une PR (elles visent `develop`, voir [CONTRIBUTING.md](CONTRIBUTING.md)) :
 
 ```bash
@@ -81,8 +88,9 @@ wolfsona/
 ├── packages/
 │   ├── shared/   ← les règles du jeu : pur TypeScript, zéro dépendance, zéro réseau
 │   ├── server/   ← WebSocket, salons, état autoritaire des parties
-│   └── client/   ← l'interface
-├── docs/         ← conception, arcanes, architecture, déploiement
+│   └── client/   ← l'interface web : Vite + Preact (core/ sans DOM, ui/ pour l'affichage)
+├── scripts/      ← `dev.mjs` : lance serveur et client avec `npm run dev`
+├── docs/         ← conception, système de design, arcanes, architecture, moteur, déploiement
 └── assets/       ← vide dans le dépôt (voir docs/ASSETS.md)
 ```
 

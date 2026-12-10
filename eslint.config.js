@@ -11,6 +11,8 @@ export default defineConfig([
     '**/node_modules/**',
     '**/.wrangler/**',
     '.claude/**',
+    '**/dist-types/**',
+    '.impeccable/**',
   ]),
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,
@@ -69,6 +71,73 @@ export default defineConfig([
         },
         { object: 'globalThis', property: 'setTimeout', message: 'Utiliser le port Scheduler.' },
         { object: 'globalThis', property: 'setInterval', message: 'Utiliser le port Scheduler.' },
+      ],
+    },
+  },
+  {
+    // Le client n'a aucune règle de jeu : il affiche la vue reçue et envoie des intentions.
+    files: ['packages/client/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@wolfsona/shared',
+              importNames: [
+                'apply',
+                'createGame',
+                'createGameWithRoles',
+                'viewFor',
+                'HANDLERS',
+                'checkVictory',
+                'compositionFor',
+                'COMPOSITIONS',
+                'shuffle',
+                'pick',
+                'pickIndex',
+              ],
+              message:
+                'Le client ne calcule aucune règle : il affiche la vue reçue du serveur (types et données d’affichage seulement).',
+            },
+          ],
+          patterns: [
+            {
+              group: ['@wolfsona/server*'],
+              message:
+                'Le client ne dépend pas du serveur : passer par @wolfsona/protocol (messages et codes d’erreur).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Le coeur du client est pur : navigateur, horloge et hasard arrivent par des ports injectés.
+    files: ['packages/client/src/core/**/*.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...[
+          'localStorage',
+          'sessionStorage',
+          'WebSocket',
+          'fetch',
+          'setTimeout',
+          'setInterval',
+          'document',
+          'window',
+          'navigator',
+        ].map((name) => ({ name, message: 'Le coeur du client est pur : injecter un port.' })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'Date', property: 'now', message: 'Pas d’horloge implicite : injecter `clock`.' },
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'Pas de hasard implicite : injecter `rng`.',
+        },
       ],
     },
   },
