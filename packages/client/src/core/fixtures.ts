@@ -39,6 +39,7 @@ export function makeLobby(overrides: Partial<LobbyInfo> = {}): LobbyInfo {
       { id: 'p2', name: 'Bob', connected: true, isHost: false },
       { id: 'p3', name: 'Chloé', connected: false, isHost: false },
     ],
+    roles: null,
     minPlayers: 6,
     maxPlayers: 12,
     ...overrides,

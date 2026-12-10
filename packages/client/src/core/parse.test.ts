@@ -12,6 +12,7 @@ const lobby = {
   status: 'lobby',
   hostId: 'p1',
   players: [{ id: 'p1', name: 'Alice', connected: true, isHost: true }],
+  roles: null,
   minPlayers: 6,
   maxPlayers: 12,
 };
@@ -33,6 +34,11 @@ describe('parseServerMessage : trames valides', () => {
 
   it('lobby', () => {
     expect(parse(lobby)).toEqual(lobby);
+  });
+
+  it('lobby avec une composition choisie', () => {
+    const chosen = { ...lobby, roles: ['FOOL', 'FOOL', 'MAGICIAN'] };
+    expect(parse(chosen)).toEqual(chosen);
   });
 
   it('state, avec échéance ou sans', () => {
@@ -141,6 +147,10 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
     ['lobby sans joueurs', JSON.stringify({ ...lobby, players: undefined })],
     ['lobby joueur invalide', JSON.stringify({ ...lobby, players: [{ id: 'p1' }] })],
     ['lobby sans bornes', JSON.stringify({ ...lobby, minPlayers: 'six' })],
+    ['lobby sans roles', JSON.stringify({ ...lobby, roles: undefined })],
+    ['lobby roles non tableau', JSON.stringify({ ...lobby, roles: 'FOOL' })],
+    ['lobby roles identifiant inconnu', JSON.stringify({ ...lobby, roles: ['FOOL', 'NOPE'] })],
+    ['lobby roles élément non texte', JSON.stringify({ ...lobby, roles: [3] })],
     ['lobby sans code', JSON.stringify({ ...lobby, code: 4 })],
     ['state sans now', JSON.stringify({ type: 'state', view, deadline: null })],
     ['state échéance invalide', JSON.stringify({ type: 'state', view, deadline: 'x', now: 1 })],

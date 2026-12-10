@@ -281,6 +281,7 @@ describe('fins définitives', () => {
 describe('accusé de révélation', () => {
   const lobby = (status: string) => ({
     type: 'lobby',
+    roles: null,
     code: 'ABCDE',
     status,
     hostId: 'p1',
@@ -321,12 +322,30 @@ describe('envoi et départ', () => {
     expect(t.connection.send({ type: 'start' })).toBeNull();
   });
 
+  it('setRoles est émis avec un ref, et refusé hors connexion', () => {
+    const t = setup();
+    expect(t.connection.send({ type: 'setRoles', roles: ['FOOL'] })).toBeNull();
+    t.connection.connect('ABCDE', 'Alice');
+    t.last().open();
+    const a = t.connection.send({ type: 'setRoles', roles: ['FOOL', 'MAGICIAN'] });
+    const b = t.connection.send({ type: 'setRoles', roles: null });
+    const c = t.connection.sendAction({ kind: 'day', targets: [], options: ['annul'] });
+    expect(t.last().sent.slice(1)).toEqual([
+      { type: 'setRoles', roles: ['FOOL', 'MAGICIAN'], ref: a },
+      { type: 'setRoles', roles: null, ref: b },
+      { type: 'action', action: { kind: 'day', targets: [], options: ['annul'] }, ref: c },
+    ]);
+    t.last().drop();
+    expect(t.connection.send({ type: 'setRoles', roles: null })).toBeNull();
+  });
+
   it('leave au salon d’attente efface le jeton et ramène au formulaire', () => {
     const t = setup({ [sessionKey('ABCDE')]: stored('tok') });
     t.connection.connect('ABCDE', null);
     t.last().open();
     t.last().receive({
       type: 'lobby',
+      roles: null,
       code: 'ABCDE',
       status: 'lobby',
       hostId: 'p1',
@@ -348,6 +367,7 @@ describe('envoi et départ', () => {
     t.last().open();
     t.last().receive({
       type: 'lobby',
+      roles: null,
       code: 'ABCDE',
       status: 'playing',
       hostId: 'p1',

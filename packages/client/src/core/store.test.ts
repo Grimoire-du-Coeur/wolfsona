@@ -141,3 +141,54 @@ describe('pendingChoice (C2)', () => {
     expect(reduce(sent(), msg({ type: 'error', code: 'INTERNAL' })).pendingChoice).toBe(choice);
   });
 });
+
+describe('brouillon de composition', () => {
+  const session = { code: 'ABCDE', playerId: 'p1', token: 't' };
+  const base = () => stateWith({ session });
+  const withLobby = (overrides: Parameters<typeof lobbyMessage>[0] = {}) =>
+    run(base(), msg(lobbyMessage(overrides)));
+  const drafted = (overrides: Parameters<typeof lobbyMessage>[0] = {}) =>
+    reduce(withLobby(overrides), { type: 'draftSet', roles: ['FOOL', 'MOON'] });
+
+  it('démarre à null et recopie roles du lobby', () => {
+    expect(initialState().rolesDraft).toBeNull();
+    expect(withLobby({ roles: ['FOOL'] }).lobby?.roles).toEqual(['FOOL']);
+    expect(withLobby().lobby?.roles).toBeNull();
+  });
+
+  it('draftSet pose puis efface le brouillon', () => {
+    const state = drafted();
+    expect(state.rolesDraft).toEqual(['FOOL', 'MOON']);
+    expect(reduce(state, { type: 'draftSet', roles: null }).rolesDraft).toBeNull();
+  });
+
+  it('un lobby aux roles identiques garde le brouillon', () => {
+    expect(reduce(drafted(), msg(lobbyMessage())).rolesDraft).toEqual(['FOOL', 'MOON']);
+    const chosen = drafted({ roles: ['FOOL', 'MOON'] });
+    expect(reduce(chosen, msg(lobbyMessage({ roles: ['FOOL', 'MOON'] }))).rolesDraft).toEqual([
+      'FOOL',
+      'MOON',
+    ]);
+  });
+
+  it('un lobby aux roles différents efface le brouillon', () => {
+    expect(reduce(drafted(), msg(lobbyMessage({ roles: ['FOOL'] }))).rolesDraft).toBeNull();
+    const chosen = drafted({ roles: ['FOOL', 'MOON'] });
+    const other = lobbyMessage({ roles: ['FOOL', 'MAGICIAN'] });
+    expect(reduce(chosen, msg(other)).rolesDraft).toBeNull();
+    expect(reduce(chosen, msg(lobbyMessage({ roles: ['FOOL'] }))).rolesDraft).toBeNull();
+    expect(reduce(chosen, msg(lobbyMessage({ roles: null }))).rolesDraft).toBeNull();
+  });
+
+  it('efface le brouillon quand la partie démarre', () => {
+    expect(reduce(drafted(), msg(lobbyMessage({ status: 'playing' }))).rolesDraft).toBeNull();
+  });
+
+  it('efface le brouillon quand l’hôte n’est plus soi', () => {
+    expect(reduce(drafted(), msg(lobbyMessage({ hostId: 'p2' }))).rolesDraft).toBeNull();
+  });
+
+  it('efface le brouillon sur toForm', () => {
+    expect(reduce(drafted(), { type: 'toForm', code: null }).rolesDraft).toBeNull();
+  });
+});

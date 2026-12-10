@@ -1,20 +1,27 @@
 import { describe, expect, it } from 'vitest';
+import type { RoleId } from '@wolfsona/shared';
+import { defaultComposition } from './composition.js';
 import { makeChat, makeLobby, makeView, stateWith, viewAs } from './fixtures.js';
 import {
   alivePlayers,
+  announcedComposition,
   canSend,
   canStart,
   chatChannels,
   chatOf,
+  compositionGap,
+  connectedCount,
   connectionNotice,
   deadPlayers,
   defaultChannel,
+  hasUnsentDraft,
   isHost,
   missingPlayers,
   playerName,
   publicRoles,
   remainingMs,
   revealedRole,
+  startBlock,
 } from './selectors.js';
 import type { LobbyInfo } from './store.js';
 
@@ -163,6 +170,90 @@ describe('canStart (C6)', () => {
     expect(canStart(lobby(7, 7, { hostId: 'p2' }))).toBe(false);
     expect(canStart(lobby(7, 7, { status: 'playing' }))).toBe(false);
     expect(canStart(stateWith({ session }))).toBe(false);
+  });
+});
+
+describe('composition et blocages du lancement', () => {
+  const lobbyOf = (
+    connected: number,
+    extra: Partial<LobbyInfo> = {},
+    draft: RoleId[] | null = null,
+  ) =>
+    stateWith({
+      session,
+      rolesDraft: draft,
+      lobby: makeLobby({
+        players: Array.from({ length: connected }, (_, i) => ({
+          id: `p${String(i + 1)}`,
+          name: `J${String(i + 1)}`,
+          connected: true,
+          isHost: i === 0,
+        })),
+        ...extra,
+      }),
+    });
+  const seven: RoleId[] = ['FOOL', 'FOOL', 'FOOL', 'FOOL', 'FOOL', 'FOOL', 'MOON'];
+
+  it('connectedCount ignore les déconnectés', () => {
+    expect(connectedCount(stateWith({}))).toBe(0);
+    expect(connectedCount(stateWith({ lobby: makeLobby() }))).toBe(2);
+  });
+
+  it('annonce chosen, default ou none, triée', () => {
+    expect(announcedComposition(stateWith({}))).toEqual({ source: 'none', roles: [] });
+    expect(announcedComposition(lobbyOf(5))).toEqual({ source: 'none', roles: [] });
+    expect(announcedComposition(lobbyOf(13))).toEqual({ source: 'none', roles: [] });
+    expect(announcedComposition(lobbyOf(6, { roles: ['MOON'] }))).toEqual({
+      source: 'chosen',
+      roles: ['MOON'],
+    });
+    const def = announcedComposition(lobbyOf(8));
+    expect(def.source).toBe('default');
+    expect(def.roles).toEqual(defaultComposition(8));
+    expect(def.roles).toHaveLength(8);
+  });
+
+  it('compositionGap : liste choisie moins connectés, null sans liste', () => {
+    expect(compositionGap(lobbyOf(6))).toBeNull();
+    expect(compositionGap(stateWith({}))).toBeNull();
+    expect(compositionGap(lobbyOf(6, { roles: seven }))).toBe(1);
+    expect(compositionGap(lobbyOf(8, { roles: seven }))).toBe(-1);
+  });
+
+  it('liste de 7 et 6 connectés : rolesMismatch, Lancer inactif', () => {
+    const state = lobbyOf(6, { roles: seven });
+    expect(startBlock(state)).toBe('rolesMismatch');
+    expect(canStart(state)).toBe(false);
+  });
+
+  it('chaque raison de blocage, puis aucune', () => {
+    expect(startBlock(stateWith({}))).toBeNull();
+    expect(startBlock(lobbyOf(5))).toBe('notEnough');
+    expect(startBlock(lobbyOf(13))).toBe('tooMany');
+    expect(startBlock(lobbyOf(7, { roles: ['FOOL'] }))).toBe('rolesMismatch');
+    expect(startBlock(lobbyOf(6, {}, ['FOOL']))).toBe('unsentDraft');
+    expect(startBlock(lobbyOf(7, { roles: seven }))).toBeNull();
+    expect(canStart(lobbyOf(7, { roles: seven }))).toBe(true);
+    expect(canStart(lobbyOf(6, {}, ['FOOL']))).toBe(false);
+  });
+
+  it('ordre de priorité des refus', () => {
+    expect(startBlock(lobbyOf(5, { roles: seven }, ['FOOL']))).toBe('notEnough');
+    expect(startBlock(lobbyOf(13, { roles: seven }, ['FOOL']))).toBe('tooMany');
+    expect(startBlock(lobbyOf(6, { roles: seven }, ['FOOL']))).toBe('rolesMismatch');
+    expect(startBlock(lobbyOf(7, { roles: seven }, ['FOOL']))).toBe('unsentDraft');
+  });
+
+  it('hasUnsentDraft compare au brouillon trié et à la composition affichée', () => {
+    expect(hasUnsentDraft(lobbyOf(6))).toBe(false);
+    expect(hasUnsentDraft(stateWith({ rolesDraft: [] }))).toBe(false);
+    expect(hasUnsentDraft(stateWith({ rolesDraft: ['FOOL'] }))).toBe(true);
+    const def = [...announcedComposition(lobbyOf(8)).roles].reverse();
+    expect(hasUnsentDraft(lobbyOf(8, {}, def))).toBe(false);
+    expect(hasUnsentDraft(lobbyOf(8, {}, [...def, 'FOOL']))).toBe(true);
+    expect(hasUnsentDraft(lobbyOf(7, { roles: seven }, [...seven].reverse()))).toBe(false);
+    expect(hasUnsentDraft(lobbyOf(7, { roles: seven }, ['FOOL']))).toBe(true);
+    expect(hasUnsentDraft(lobbyOf(7, { roles: seven }, [...seven.slice(0, 6), 'FOOL']))).toBe(true);
   });
 });
 

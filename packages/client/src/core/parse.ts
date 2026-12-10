@@ -228,6 +228,13 @@ function parseLobbyPlayer(v: unknown): LobbyPlayer | null {
     : null;
 }
 
+/** `roles` du lobby : `null` ou liste d'identifiants connus ; `undefined` = message refusé. */
+function parseRoleList(v: unknown): readonly RoleId[] | null | undefined {
+  if (v === null) return null;
+  const list = parseList(v, (x) => (isRoleId(x) ? x : null));
+  return list ?? undefined;
+}
+
 function parseList<T>(v: unknown, parse: (x: unknown) => T | null): T[] | null {
   if (!Array.isArray(v)) return null;
   const out: T[] = [];
@@ -248,10 +255,12 @@ function parseMessage(v: Rec): ServerMessage | null {
         : null;
     }
     case 'lobby': {
-      const { code, status, hostId, players, minPlayers, maxPlayers } = v;
+      const { code, status, hostId, players, minPlayers, maxPlayers, roles } = v;
       const list = parseList(players, parseLobbyPlayer);
       if (!isStr(code) || !isStatus(status) || !isStr(hostId) || list === null) return null;
       if (!isNum(minPlayers) || !isNum(maxPlayers)) return null;
+      const parsedRoles = parseRoleList(roles);
+      if (parsedRoles === undefined) return null;
       // Le type du protocole fige 6 et 12 (constantes de `shared`) ; la valeur reçue est conservée.
       return {
         type: 'lobby',
@@ -259,6 +268,7 @@ function parseMessage(v: Rec): ServerMessage | null {
         status,
         hostId,
         players: list,
+        roles: parsedRoles,
         minPlayers: minPlayers as 6,
         maxPlayers: maxPlayers as 12,
       };
