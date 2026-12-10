@@ -7,6 +7,11 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Relais de l'action de jour par le serveur (`action` `{ kind: 'day' }`, pouvoir de Tempérance) et
+  choix des rôles par l'hôte au salon d'attente (message `setRoles`, champ `lobby.roles` toujours
+  présent et trié dans l'ordre du registre, composition par défaut conservée quand `roles` vaut
+  `null`). La liste choisie est persistée dans l'instantané du Durable Object. Choix de règles à
+  valider par le mainteneur : voir docs/ENGINE.md et docs/ARCHITECTURE.md.
 - Trois arcanes (lot 5/5 de l'extension « 15 arcanes restants », qui est ainsi close : 22 arcanes
   sur 22) : I — Le Bateleur, X — La Roue de Fortune, XX — Le Jugement. Hors compositions par
   défaut. Mécanismes génériques : drapeau `follower` (un rôle de loups qui ne bloque pas la
