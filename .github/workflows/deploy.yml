@@ -1,0 +1,117 @@
+name: Déploiement
+
+# Déclenché uniquement par un tag de version (v1.0.0, ...) ou à la main.
+# Aucun filtre de branche et aucun déclencheur de PR : une PR ou un push de branche ne déploie jamais.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      deployer_client:
+        description: 'Déployer aussi le client sur Cloudflare Pages'
+        # Décocher pour ne pas écraser un client avec illustrations poussé à la main :
+        # le build de CI n'a pas les illustrations (assets/arcanes est vide dans le dépôt).
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Un seul déploiement à la fois, et jamais d'annulation : interrompre un `wrangler deploy`
+# en cours risquerait de laisser Worker et client à des versions différentes.
+# Un second déclenchement attend donc la fin du premier.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    name: Worker, client, smoke test
+    runs-on: ubuntu-latest
+    # L'environnement `production` porte les secrets et peut exiger une approbation.
+    environment: production
+    steps:
+      # Historique complet : nécessaire pour comparer le commit déployé à main.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Garde : on ne déploie que du code déjà présent sur main (un tag posé sur une autre
+      # branche, ou un workflow_dispatch lancé depuis une autre ref, est refusé).
+      - name: Garde — le commit doit appartenir à main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Le commit $GITHUB_SHA n'est pas sur main : le déploiement en production n'est autorisé que depuis main."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # Les valeurs passent par `env:` et non par une interpolation dans le script.
+      - name: Variables requises
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL }}
+          CLIENT_ORIGIN: ${{ vars.CLIENT_ORIGIN }}
+          PAGES_PROJECT_NAME: ${{ vars.PAGES_PROJECT_NAME }}
+        run: |
+          missing=0
+          for name in SERVER_URL CLIENT_ORIGIN PAGES_PROJECT_NAME; do
+            if [ -z "${!name}" ]; then
+              echo "::error::La variable $name est vide ou absente (Settings > Environments > production > Variables)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - run: npm ci
+
+      # Format, lint, types, tests : on ne déploie pas du code qui ne passe pas la CI.
+      - name: Vérifications
+        run: npm run check
+
+      - name: Construction de @wolfsona/shared
+        run: npm run build --workspace @wolfsona/shared
+
+      # Wrangler est celui du lockfile (packages/server/package.json), donc pas de
+      # cloudflare/wrangler-action : un `npx wrangler` avec les deux variables suffit.
+      # CORS_ORIGINS vient de packages/server/wrangler.toml ([vars]) ; il doit y valoir l'adresse
+      # du client (CLIENT_ORIGIN). Aucun `--var` : le découpage d'une valeur contenant `:`
+      # n'est pas confirmé par la documentation.
+      # SESSION_SECRET est un secret du Worker, défini une fois avec `wrangler secret put`.
+      - name: Déploiement du Worker
+        working-directory: packages/server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+
+      # Le client lit VITE_SERVER_URL une seule fois, à la construction.
+      - name: Construction du client
+        if: github.event_name == 'push' || inputs.deployer_client
+        env:
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+        run: npm run build --workspace @wolfsona/client
+
+      # `--branch main` : déploiement de production (le projet Pages doit exister, avec main
+      # comme branche de production). Sur un push de tag, `inputs` est vide : d'où le test
+      # sur l'événement ; en dispatch, `inputs.deployer_client` est un booléen.
+      - name: Déploiement du client (Cloudflare Pages)
+        if: github.event_name == 'push' || inputs.deployer_client
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT_NAME: ${{ vars.PAGES_PROJECT_NAME }}
+        run: npx wrangler pages deploy packages/client/dist --project-name "$PAGES_PROJECT_NAME" --branch main --commit-hash "$GITHUB_SHA"
+
+      - name: Smoke test
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL }}
+          CLIENT_ORIGIN: ${{ vars.CLIENT_ORIGIN }}
+        run: npm run smoke --workspace @wolfsona/server -- --server "$SERVER_URL" --origin "$CLIENT_ORIGIN"
