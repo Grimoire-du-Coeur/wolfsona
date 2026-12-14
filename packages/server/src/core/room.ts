@@ -239,7 +239,7 @@ export function reconcile(
 ): HandleResult {
   const next = reconcileConnections(state, connectedIds, now, config);
   if (next === state) return { state, effects: [] };
-  return { state: next, effects: diffEffects(state, next, now, null) };
+  return { state: next, effects: diffEffects(state, next, now, null, config) };
 }
 
 // ── Réducteur ─────────────────────────────────────────────────────────────────────
