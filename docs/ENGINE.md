@@ -29,7 +29,7 @@ d'actions et de la graine du générateur.
 | Action | Quand |
 |---|---|
 | `night` | Un joueur dont c'est l'étape soumet son choix (`targets`, `options`). Il peut changer d'avis tant que l'étape n'est pas résolue. |
-| `day` | Le jour, pouvoir d'un vivant (Tempérance). Ne clôt pas le vote. Refus dans l'ordre : `WRONG_PHASE`, `UNKNOWN_PLAYER`, `PLAYER_DEAD`, `NOT_YOUR_TURN` (rôle sans pouvoir de jour), puis validation du rôle. |
+| `day` | Le jour, pouvoir d'un vivant (Tempérance). Ne clôt pas le vote. Relayée par le serveur (`action` `{ kind: 'day' }`). Refus dans l'ordre : `WRONG_PHASE`, `UNKNOWN_PLAYER`, `PLAYER_DEAD`, `NOT_YOUR_TURN` (rôle sans pouvoir de jour), puis validation du rôle. |
 | `vote` | Le jour, un vivant vote contre un joueur, ou blanc (`null`). |
 | `deathAction` | Un mort dont le pouvoir se déclenche (La Tour) choisit sa cible. |
 | `timeout` | Le minuteur du serveur a expiré : la phase se résout avec ce qui a été reçu. |
@@ -173,7 +173,7 @@ code et peut changer sans toucher au reste.
 | Le Jugement : information | Son rôle reste public. Annonce publique et anonyme `revived`. Elle tient si Le Jugement meurt cette nuit. |
 | Effectif maximal et camp | 1 pour Le Bateleur (loups, `follower`), La Roue et Le Jugement (village). |
 | Compositions par défaut | Le Bateleur, La Roue et Le Jugement sont disponibles mais absents des compositions par défaut. |
-| Serveur | L'action `day` n'est pas encore relayée par le serveur. |
+| Serveur | L'action `day` est relayée par le serveur (voir « Le salon et le serveur »). |
 | Simulateur : débat | Aucun. Les robots ne partagent aucune information privée (ni inspection, ni lien, ni rôle appris). Limite majeure de l'outil : elle désavantage le village. |
 | Simulateur : ordre des bulletins | Mélangé à la graine. Les pouvoirs de jour (Tempérance) jouent avant le bulletin de leur porteur. |
 | Simulateur : aucun choix valide | Le robot s'abstient : le pilote envoie `timeout` pour son étape. |
@@ -283,8 +283,18 @@ changer sans toucher au reste (le détail numéroté est dans le commentaire en 
 | Pseudo | Normalisé (NFC), espaces réduits, contrôles et **tous** les caractères de format retirés (un emoji composé par ZWJ s'y décompose) ; U+2800 et les remplisseurs hangul comptent comme des espaces ; 1 à 20 points de code. Unicité en NFKC avec casse repliée approchée (« ß » et « ss » se valent) ; les homoglyphes entre écritures (« а » cyrillique / « a » latin) ne sont pas traités. L'unicité ignore aussi les caractères « ignorables par défaut » (sélecteurs de variante, U+034F) ; un pseudo fait uniquement de tels caractères est refusé (NAME_INVALID). Ordre des refus à l'arrivée : partie déjà commencée, salon plein, pseudo invalide, pseudo pris |
 | Effectif | 6 à 12 joueurs (bornes du moteur). Le message `lobby` annonce les bornes de la config du salon (`minPlayers` / `maxPlayers`), celles que le serveur applique à l'arrivée et au lancement ; elles valent par défaut les bornes du moteur et ne sont réglables par aucune variable d'environnement |
 | Hôte | Le premier arrivé. Au salon d'attente ou en fin de partie, s'il est absent ou déconnecté, le plus ancien membre connecté le devient, et l'ancien ne le redevient pas à son retour. Pendant la partie, l'hôte ne change pas (il n'a aucun pouvoir) |
-| Pouvoirs de l'hôte | Lancer la partie (`start`), exclure un joueur au salon d'attente (`kick`), relancer une partie (`playAgain`). Rien d'autre |
-| Lancement | Seuls les joueurs **connectés** sont distribués ; les déconnectés du salon d'attente sont retirés. Pas assez ou trop de joueurs : refus |
+| Pouvoirs de l'hôte | Lancer la partie (`start`), choisir la composition (`setRoles`, au salon d'attente), exclure un joueur au salon d'attente (`kick`), relancer une partie (`playAgain`). Rien d'autre |
+| Lancement | Seuls les joueurs **connectés** sont distribués ; les déconnectés du salon d'attente sont retirés. Pas assez ou trop de joueurs : refus. Avec des rôles choisis, le nombre de connectés doit égaler le nombre de rôles (`BAD_PLAYER_COUNT` sinon). `compositions.ts` reste la composition par défaut, utilisée quand aucune liste n'est choisie |
+| Rôles choisis : publics (à valider par le mainteneur) | La liste choisie est publique dans `lobby.roles`, triée dans l'ordre du registre. Conséquence : Le Monde (XXI), qui connaît la composition exacte, devient redondant en composition choisie. Alternatives : cacher la liste, ou n'afficher que les arcanes sans les quantités |
+| Rôles choisis : validation (à valider par le mainteneur) | Effectif entre `minPlayers` et `maxPlayers`, identifiants connus, `maxCount` (moteur), refus si `checkVictory` est non nul à la création. Pas de règle « au moins un loup » qui nomme un camp ; aucun contrôle d'équilibre |
+| Rôles choisis : joueurs qui arrivent ou partent (à valider par le mainteneur) | La liste est conservée ; `start` répond `BAD_PLAYER_COUNT` tant que le nombre de connectés diffère. Pas de complétion automatique, pas de retour silencieux au défaut |
+| Rôles choisis : appartenance (à valider par le mainteneur) | Le choix appartient au salon : il survit au changement d'hôte, à `kick`/`leave` et à `playAgain`. Seul `setRoles` avec `null` le remet au défaut |
+| `setRoles` : quand (à valider par le mainteneur) | Accepté seulement au salon d'attente (`GAME_ALREADY_STARTED` sinon, fin de partie comprise) |
+| `lobby.roles` : diffusion (à valider par le mainteneur) | Envoyé aussi pendant et après la partie, toujours trié |
+| Rôles choisis : distribution (à valider par le mainteneur) | Mélangée par l'aléatoire injecté, sur les joueurs connectés au `start` |
+| Rôles choisis et `createGameFn` (à valider par le mainteneur) | Une liste choisie l'emporte sur `createGameFn` (point d'injection de test) ; sans liste, `createGameFn ?? createGame` |
+| Action de jour (à valider par le mainteneur) | Le serveur n'ajoute aucune règle : le moteur juge tout. Elle ne réarme pas le minuteur du jour, ne clôt pas le vote, et n'est visible que de son auteur |
+| Codes d'erreur des rôles choisis (à valider par le mainteneur) | Aucun nouveau code. Identifiant inconnu : `INVALID_COMPOSITION` ; message mal formé : `BAD_MESSAGE` |
 | Arrivée après le lancement | Impossible : pas d'arrivée en cours de partie, pas de spectateurs. Un joueur déjà membre peut revenir (reprise de session) |
 | Déconnecté en partie | Reste dans la partie, vivant ou mort. S'il n'agit pas, le `timeout` résout sa phase sans son choix (vote blanc le jour) |
 | Départ volontaire (`leave`) | Au salon d'attente : le joueur est retiré. En partie ou en fin : simple déconnexion |

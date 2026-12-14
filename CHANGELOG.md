@@ -7,6 +7,11 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Relais de l'action de jour par le serveur (`action` `{ kind: 'day' }`, pouvoir de Tempérance) et
+  choix des rôles par l'hôte au salon d'attente (message `setRoles`, champ `lobby.roles` toujours
+  présent et trié dans l'ordre du registre, composition par défaut conservée quand `roles` vaut
+  `null`). La liste choisie est persistée dans l'instantané du Durable Object. Choix de règles à
+  valider par le mainteneur : voir docs/ENGINE.md et docs/ARCHITECTURE.md.
 - Simulateur d'équilibrage (`packages/shared/scripts/`, outil de développement : `npm run simulate`
   et `npm run campaign` dans `@wolfsona/shared`) : des robots, qui ne décident que depuis `viewFor`,
   jouent des milliers de parties à graine pour mesurer le taux de victoire par camp et l'effet de
