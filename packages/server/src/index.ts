@@ -28,8 +28,7 @@ const CONFIG_ERRORS: Readonly<Record<ConfigErrorCode, string>> = {
     'CORS_ORIGINS est invalide ou absent (en production : liste d’origines exactes, sans « * »).',
   SESSION_SECRET_MISSING: 'SESSION_SECRET est absent : il est obligatoire en production.',
   SESSION_SECRET_TOO_SHORT: 'SESSION_SECRET est trop court (32 caractères minimum).',
-  SESSION_SECRET_IS_EXAMPLE:
-    'SESSION_SECRET vaut encore la valeur d’exemple de .env.example : générez-en un (openssl rand -hex 32).',
+  SESSION_SECRET_IS_EXAMPLE: `SESSION_SECRET vaut encore la valeur d’exemple de .env.example : générez-en un (node -e "console.log(crypto.randomBytes(32).toString('base64url'))").`,
   BAD_DURATION: 'Une durée (NIGHT_STEP_SECONDS, DAY_SECONDS, DEATH_ACTION_SECONDS) est invalide.',
 };
 

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import toml from '../wrangler.toml?raw';
 import type { Env } from './env.js';
-import { handleRequest } from './router.js';
+import { handleRequest, resetCreateLimiters } from './router.js';
 
 const ORIGIN = 'http://localhost:5173';
 const SECRET = 'secret-de-test-0123456789-abcdefghij';
@@ -51,8 +52,21 @@ const jsonReply = (status: number, body: unknown): Response =>
 const get = (path: string, env: Env, init?: RequestInit): Promise<Response> =>
   handleRequest(new Request(`https://worker.example${path}`, init), env);
 
+/** POST /rooms avec une origine autorisée et, par défaut, une IP donnée. */
+const create = (env: Env, ip = '203.0.113.1', origin: string | null = ORIGIN): Promise<Response> =>
+  get('/rooms', env, {
+    method: 'POST',
+    headers: { ...(origin === null ? {} : { Origin: origin }), 'CF-Connecting-IP': ip },
+  });
+
+beforeEach(() => {
+  // Les limiteurs en mémoire vivent au niveau du module : on repart de zéro à chaque test.
+  resetCreateLimiters();
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('routes HTTP', () => {
@@ -84,7 +98,7 @@ describe('routes HTTP', () => {
       attempts++;
       return attempts < 3 ? jsonReply(409, { code: 'ROOM_EXISTS' }) : jsonReply(201, {});
     });
-    const response = await get('/rooms', env, { method: 'POST' });
+    const response = await create(env);
     expect(response.status).toBe(201);
     const { code } = await response.json<{ code: string }>();
     expect(calls).toHaveLength(3);
@@ -96,10 +110,10 @@ describe('routes HTTP', () => {
 
   it('POST /rooms : 503 si le DO est en panne ou si tous les codes sont pris', async () => {
     const down = makeEnv(() => jsonReply(500, {}));
-    expect((await get('/rooms', down.env, { method: 'POST' })).status).toBe(503);
+    expect((await create(down.env)).status).toBe(503);
     expect(down.calls).toHaveLength(1);
     const taken = makeEnv(() => jsonReply(409, {}));
-    const response = await get('/rooms', taken.env, { method: 'POST' });
+    const response = await create(taken.env);
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ code: 'INTERNAL' });
     expect(taken.calls).toHaveLength(20);
@@ -135,6 +149,105 @@ describe('routes HTTP', () => {
     const response = await get('/nope', env);
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('POST /rooms : Origin et limites', () => {
+  const ok = (): Response => jsonReply(201, {});
+  const limited = async (response: Response): Promise<void> => {
+    expect(response.status).toBe(429);
+    expect(await response.text()).toBe('{"code":"RATE_LIMITED"}');
+    expect(response.headers.get('Retry-After')).toBe('60');
+  };
+
+  it.each([
+    ['sans Origin', null],
+    ['origine non autorisée', 'http://evil.example'],
+  ])('403 FORBIDDEN %s, sans appeler le DO ni consommer le quota', async (_nom, origin) => {
+    const { env, calls } = makeEnv(ok);
+    for (let i = 0; i < 6; i++) {
+      const response = await create(env, '203.0.113.1', origin);
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe('{"code":"FORBIDDEN"}');
+    }
+    expect(calls).toEqual([]);
+    expect((await create(env)).status).toBe(201);
+  });
+
+  it('429 RATE_LIMITED + Retry-After à la 6e création de la même IP, fenêtre rouverte après 60 s', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const { env, calls } = makeEnv(ok);
+    for (let i = 0; i < 5; i++) expect((await create(env)).status).toBe(201);
+    const response = await create(env);
+    await limited(response);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+    expect(calls).toHaveLength(5);
+    expect((await create(env, '203.0.113.2')).status).toBe(201);
+    vi.setSystemTime(1_000_000 + 60_000);
+    expect((await create(env)).status).toBe(201);
+  });
+
+  it('plafond global : 429 au-delà de 12 créations, toutes IP confondues', async () => {
+    const { env, calls } = makeEnv(ok);
+    for (let i = 0; i < 12; i++) {
+      expect((await create(env, `198.51.100.${String(i)}`)).status).toBe(201);
+    }
+    await limited(await create(env, '198.51.100.99'));
+    expect(calls).toHaveLength(12);
+  });
+
+  it('sans IP, les requêtes partagent la clé de repli', async () => {
+    const { env } = makeEnv(ok);
+    const anonymous = (): Promise<Response> =>
+      get('/rooms', env, { method: 'POST', headers: { Origin: ORIGIN } });
+    for (let i = 0; i < 5; i++) expect((await anonymous()).status).toBe(201);
+    expect((await anonymous()).status).toBe(429);
+  });
+
+  it('binding CREATE_LIMITER : success:false => 429 sans appeler le DO', async () => {
+    const limit = vi.fn(() => Promise.resolve({ success: false }));
+    const { env, calls } = makeEnv(ok, { CREATE_LIMITER: { limit } });
+    await limited(await create(env, '203.0.113.7'));
+    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.7' });
+    expect(calls).toEqual([]);
+  });
+
+  it('binding qui lève : journal sans IP ; le limiteur en mémoire s’applique', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const limit = vi.fn(() => Promise.reject(new Error('panne 203.0.113.9')));
+    const { env, calls } = makeEnv(ok, { CREATE_LIMITER: { limit } });
+    for (let i = 0; i < 5; i++) expect((await create(env, '203.0.113.9')).status).toBe(201);
+    expect((await create(env, '203.0.113.9')).status).toBe(429);
+    expect(calls).toHaveLength(5);
+    expect(JSON.stringify(error.mock.calls)).not.toContain('203.0.113.9');
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['success:true', { limit: vi.fn(() => Promise.resolve({ success: true })) }],
+  ])(
+    'binding %s : le limiteur en mémoire s’applique (le binding n’est pas consulté au refus)',
+    async (_nom, binding) => {
+      const { env } = makeEnv(ok, binding === undefined ? {} : { CREATE_LIMITER: binding });
+      for (let i = 0; i < 5; i++) expect((await create(env)).status).toBe(201);
+      expect((await create(env)).status).toBe(429);
+      if (binding !== undefined) expect(binding.limit).toHaveBeenCalledTimes(5);
+    },
+  );
+});
+
+describe('wrangler.toml', () => {
+  it('CORS_ORIGINS ne désigne plus un nom réservable (pages.dev)', () => {
+    const line = /^CORS_ORIGINS\s*=.*$/m.exec(toml)?.[0] ?? '';
+    expect(line).not.toBe('');
+    expect(line).not.toContain('pages.dev');
+    expect(line).toContain('client.invalid');
+  });
+
+  it('déclare le binding CREATE_LIMITER à 5 par 60 s', () => {
+    expect(toml).toMatch(/\[\[ratelimits\]\]\s*\nname = "CREATE_LIMITER"/);
+    expect(toml).toMatch(/\[ratelimits\.simple\]\s*\nlimit = 5\s*\nperiod = 60/);
   });
 });
 

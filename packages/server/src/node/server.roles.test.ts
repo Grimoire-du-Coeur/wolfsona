@@ -15,6 +15,7 @@ const config: ServerConfig = {
   port: 0,
   corsOrigins: [ORIGIN],
   allowWildcardOrigin: false,
+  trustProxy: false,
   sessionSecret: SECRET,
   nodeEnv: 'test',
   room: DEFAULT_ROOM_CONFIG,

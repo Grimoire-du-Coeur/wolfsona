@@ -52,25 +52,26 @@
 //     `welcome` (avec le jeton) est envoyé par l'hôte, avant les effets renvoyés.
 // 17. Une erreur du moteur est relayée telle quelle (`error {code, ref}`) au seul émetteur ;
 //     une exception du moteur (par ex. RangeError de `at`) devient INTERNAL.
-// 18. `setRoles` : hôte seulement (NOT_HOST), salon d'attente seulement (GAME_ALREADY_STARTED).
+// 18. Réconciliation (`reconcile`, après une hibernation) : elle diffuse comme un événement. Si
+//     la liste, l'hôte ou une vue change, chaque connecté reçoit `lobby` / `state` (mêmes règles 6
+//     et 7) ; sans changement, la même référence d'état revient et aucun message ne part.
+// 19. `setRoles` : hôte seulement (NOT_HOST), salon d'attente seulement (GAME_ALREADY_STARTED).
 //     `roles: null` efface le choix. Sinon : BAD_PLAYER_COUNT si la longueur sort de
 //     [minPlayers, maxPlayers] ; INVALID_COMPOSITION si un identifiant est inconnu, si une partie
 //     d'essai échoue (erreur du moteur relayée, exception = INTERNAL) ou si elle serait déjà
 //     gagnée (`checkVictory` non nul). Tout refus laisse l'état intact (même référence).
-// 19. Les rôles choisis sont publics : stockés triés dans l'ordre du registre (jamais dans l'ordre
+// 20. Les rôles choisis sont publics : stockés triés dans l'ordre du registre (jamais dans l'ordre
 //     envoyé), diffusés à chaque connecté dans `lobby.roles` ; un choix identique ne diffuse rien.
-// 20. `start` avec des rôles choisis : BAD_PLAYER_COUNT si le nombre de connectés diffère de la
+// 21. `start` avec des rôles choisis : BAD_PLAYER_COUNT si le nombre de connectés diffère de la
 //     longueur de la liste ; sinon la liste est mélangée avec le rng du salon puis distribuée
 //     dans l'ordre des membres connectés. Elle l'emporte sur `createGameFn`. Sans choix, la
 //     composition par défaut est inchangée.
-// 21. Le choix survit à join, leave, kick, changement d'hôte, début et fin de partie, playAgain.
-// 22. L'action de jour (`day`) est relayée telle quelle au moteur, sans règle serveur : elle ne
+// 22. Le choix survit à join, leave, kick, changement d'hôte, début et fin de partie, playAgain.
+// 23. L'action de jour (`day`) est relayée telle quelle au moteur, sans règle serveur : elle ne
 //     réarme pas le minuteur et ne clôt pas le vote ; seul l'acteur reçoit un `state` modifié.
 import {
   ROLES,
   ROLE_IDS,
-  MAX_PLAYERS,
-  MIN_PLAYERS,
   apply,
   campOf,
   checkVictory,
@@ -97,7 +98,7 @@ import type {
 } from '../protocol/index.js';
 import type { RoomConfig } from './config.js';
 import { generateMessageId } from './ids.js';
-import { cleanText, nameKey, stableStringify, textLength } from './text.js';
+import { cleanName, cleanText, nameKey, stableStringify, textLength } from './text.js';
 
 export interface RoomMember {
   readonly id: PlayerId;
@@ -248,6 +249,21 @@ export function reconcileConnections(
   return finalize(changed ? { ...state, members } : state, now, config);
 }
 
+/**
+ * Réconciliation qui diffuse : `reconcileConnections`, puis les messages que le changement impose
+ * (nouvel hôte, déconnectés, vues). Sans changement d'état : mêmes références, aucun effet.
+ */
+export function reconcile(
+  state: RoomState,
+  connectedIds: readonly PlayerId[],
+  now: number,
+  config: RoomConfig,
+): HandleResult {
+  const next = reconcileConnections(state, connectedIds, now, config);
+  if (next === state) return { state, effects: [] };
+  return { state: next, effects: diffEffects(state, next, now, null, config) };
+}
+
 // ── Réducteur ─────────────────────────────────────────────────────────────────────
 
 interface Step {
@@ -273,7 +289,7 @@ export function handle(state: RoomState, event: RoomEvent, deps: RoomDeps): Hand
   const next = finalize(syncTimer(step.state, now, deps.config), now, deps.config);
   const effects = [
     ...step.effects,
-    ...diffEffects(state, next, now, step.sync),
+    ...diffEffects(state, next, now, step.sync, deps.config),
     ...historyEffects(next, step.sync),
   ];
   return { state: next, effects };
@@ -322,9 +338,9 @@ function onJoin(
   if (state.members.some((m) => m.id === playerId)) return onConnect(state, playerId);
   if (state.status !== 'lobby') return reject(state, playerId, 'GAME_ALREADY_STARTED');
   if (state.members.length >= deps.config.maxPlayers) return reject(state, playerId, 'ROOM_FULL');
-  const name = cleanText(rawName);
+  const name = cleanName(rawName);
   const length = textLength(name);
-  if (length < 1 || length > deps.config.maxNameLength) {
+  if (length < 1 || length > deps.config.maxNameLength || nameKey(name) === '') {
     return reject(state, playerId, 'NAME_INVALID');
   }
   if (state.members.some((m) => nameKey(m.name) === nameKey(name))) {
@@ -746,7 +762,7 @@ function lobbySignature(state: RoomState): string {
   ]);
 }
 
-function lobbyMessage(state: RoomState, hostId: PlayerId): ServerMessage {
+function lobbyMessage(state: RoomState, hostId: PlayerId, config: RoomConfig): ServerMessage {
   return {
     type: 'lobby',
     code: state.code,
@@ -759,8 +775,8 @@ function lobbyMessage(state: RoomState, hostId: PlayerId): ServerMessage {
       isHost: m.id === hostId,
     })),
     roles: state.roles ?? null,
-    minPlayers: MIN_PLAYERS,
-    maxPlayers: MAX_PLAYERS,
+    minPlayers: config.minPlayers,
+    maxPlayers: config.maxPlayers,
   };
 }
 
@@ -773,6 +789,7 @@ function diffEffects(
   after: RoomState,
   now: number,
   force: PlayerId | null,
+  config: RoomConfig,
 ): Effect[] {
   const hostId = after.hostId;
   const online = after.members.filter((m) => m.connected);
@@ -781,7 +798,7 @@ function diffEffects(
   const effects: Effect[] = [];
   for (const member of online) {
     if (lobbyChanged || member.id === force)
-      effects.push(send(member.id, lobbyMessage(after, hostId)));
+      effects.push(send(member.id, lobbyMessage(after, hostId, config)));
   }
   for (const member of online) {
     const next = visibleSnapshot(after, member.id);

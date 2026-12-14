@@ -77,8 +77,8 @@ export type ServerMessage =
       readonly players: readonly LobbyPlayer[];
       /** Composition choisie par l'hôte, triée dans l'ordre du registre ; null = composition par défaut. */
       readonly roles: readonly RoleId[] | null;
-      readonly minPlayers: 6;
-      readonly maxPlayers: 12;
+      readonly minPlayers: number;
+      readonly maxPlayers: number;
     }
   | {
       readonly type: 'state';

@@ -108,15 +108,22 @@ describe('minuteurs', () => {
     for (const c of seats(rig)) expect(c.of('chat').at(-1)?.message.text).toBe('gg');
   });
 
-  it('un réveil qui échoue à réarmer sera retenté à l’événement suivant', async () => {
+  it('un réveil qui échoue à réarmer est retenté trois fois, puis à l’événement suivant', async () => {
     const rig = await startedGame(undefined, { config: SHORT });
+    // Un échec isolé est rattrapé dans le même événement (3 tentatives immédiates).
     rig.scheduler.failNext = true;
+    await rig.expire();
+    expect(rig.scheduler.current).toBe(rig.state.wakeAt);
+    // Un échec persistant laisse le réveil non armé ; l'événement suivant le retente.
+    rig.scheduler.failAlways = true;
     const before = rig.scheduler.calls.length;
     await rig.expire();
     expect(rig.scheduler.calls).toHaveLength(before);
+    expect(rig.host.wakeArmed).toBe(false);
     expect(rig.state.timerKey).not.toBeNull();
+    rig.scheduler.failAlways = false;
     await seats(rig)[1]?.chat('wolves', 'x');
-    await rig.host.onWake();
+    expect(rig.host.wakeArmed).toBe(true);
     expect(rig.scheduler.current).toBe(rig.state.wakeAt);
   });
 });

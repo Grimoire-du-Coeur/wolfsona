@@ -67,7 +67,10 @@ client les traduit.
 
 ## Les choix faits là où les documents se taisent
 
-À valider. Chacun tient en une ligne de code et peut changer sans toucher au reste.
+**Validés pour la v1** le 06/12/2026, tels qu'implémentés ; ils seront rediscutés après la
+première partie de test à 7 joueurs
+([#16](https://github.com/Grimoire-du-Coeur/wolfsona/issues/16)). Chacun tient en une ligne de
+code et peut changer sans toucher au reste.
 
 | Situation | Choix actuel |
 |---|---|
@@ -171,6 +174,32 @@ client les traduit.
 | Effectif maximal et camp | 1 pour Le Bateleur (loups, `follower`), La Roue et Le Jugement (village). |
 | Compositions par défaut | Le Bateleur, La Roue et Le Jugement sont disponibles mais absents des compositions par défaut. |
 | Serveur | L'action `day` est relayée par le serveur (voir « Le salon et le serveur »). |
+| Simulateur : débat | Aucun. Les robots ne partagent aucune information privée (ni inspection, ni lien, ni rôle appris). Limite majeure de l'outil : elle désavantage le village. |
+| Simulateur : ordre des bulletins | Mélangé à la graine. Les pouvoirs de jour (Tempérance) jouent avant le bulletin de leur porteur. |
+| Simulateur : aucun choix valide | Le robot s'abstient : le pilote envoie `timeout` pour son étape. |
+| Simulateur : plafonds | 50 manches ou 5000 actions. Au-delà, la partie est « bloquée » et comptée comme anomalie. |
+| Simulateur : effectifs hors 6 à 12 | Base extrapolée : environ un loup pour quatre, rôles de la composition à 12 complétés par des Mats ; à 5 : un loup, La Papesse, La Mort, deux Mats. Proposition de l'outil uniquement. |
+| Simulateur : effet d'un pouvoir | Écart apparié (mêmes graines) du taux de victoire du village entre la composition avec le rôle et la même composition avec un Mat à sa place. |
+| Simulateur : « casse » | Un rôle casse si l'écart dépasse 10 points en valeur absolue avec un intervalle de confiance qui exclut 0, ou si le taux de victoire du village sort de [40 % ; 60 %], ou si le pouvoir n'est jamais utilisé. |
+| Simulateur : lecture de « casse » | Les robots désavantagent le village (pas de débat) : la base est presque toujours hors de [40 % ; 60 %], donc la condition de taux est vraie pour presque tous les arcanes. Le critère qui les départage est l'écart apparié. |
+| Simulateur : propositions de compositions | Une par effectif de 5 à 18, réglées pour un taux de victoire du village dans [40 % ; 60 %] face aux robots, couvrant les 22 arcanes. Jamais appliquées : `compositions.ts` reste au mainteneur, et 5 ou 13 à 18 supposeraient de changer `MIN_PLAYERS` et `MAX_PLAYERS`. |
+| Simulateur : graine et `--roles` | La graine d'une partie est dérivée de (graine, indice de la partie). Format de `--roles` : `ROLE[:n],...` (p. ex. `MOON:2,PRIESTESS`). |
+
+## Simulateur d'équilibrage
+
+Un outil de développement, dans `packages/shared/scripts/` (hors bundle, hors `dist`, hors seuil
+de couverture, mais testé), fait jouer des milliers de parties à des robots pour estimer ce que
+vaut chaque rôle à chaque effectif. Les robots ne décident que depuis `viewFor`, comme un
+joueur.
+
+```bash
+npm run simulate --workspace @wolfsona/shared -- --players 7 --games 2000 --seed 1
+npm run campaign --workspace @wolfsona/shared
+```
+
+Le rapport est dans [`EQUILIBRAGE.md`](EQUILIBRAGE.md) (méthode, limites, réponse à l'issue #16, effet de chaque arcane par effectif, propositions). L'outil ne modifie ni le moteur ni
+`compositions.ts` : il propose, le mainteneur décide. Ses propres choix (pas de débat, plafonds,
+définition de « casse »…) sont les lignes « Simulateur » du tableau ci-dessus.
 
 ## Ajouter un arcane
 
@@ -242,16 +271,17 @@ l'extension avec `follower`, `Player.disguise` / `apparentCampOf`, les événeme
 
 Ce qui précède est le moteur (`@wolfsona/shared`). Le salon (`packages/server/src/core/room.ts`) est
 la couche qui lui parle : arrivées, hôte, chat, minuteurs, expiration. Là encore, les documents
-se taisent sur beaucoup de points ; voici ce qui est **réellement implémenté**. À valider par le
-mainteneur : chaque choix est isolé et peut changer sans toucher au reste (le détail numéroté est
-dans le commentaire en tête de `room.ts`).
+se taisent sur beaucoup de points ; voici ce qui est **réellement implémenté**. **Validé pour la
+v1** le 06/12/2026, à rediscuter après la première partie de test
+([#16](https://github.com/Grimoire-du-Coeur/wolfsona/issues/16)) : chaque choix est isolé et peut
+changer sans toucher au reste (le détail numéroté est dans le commentaire en tête de `room.ts`).
 
 | Situation | Choix actuel |
 |---|---|
 | Durées par défaut | Étape de nuit 45 s, jour 240 s, pouvoir de mort 30 s. Réglables par `NIGHT_STEP_SECONDS`, `DAY_SECONDS`, `DEATH_ACTION_SECONDS` (1 s à 24 h) |
 | Code de salon | 5 caractères parmi `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (sans I, L, O, 0, 1). Saisie insensible à la casse et aux espaces autour |
-| Pseudo | Normalisé (NFC), espaces réduits, caractères de contrôle retirés, 1 à 20 points de code, unique sans tenir compte de la casse. Ordre des refus à l'arrivée : partie déjà commencée, salon plein, pseudo invalide, pseudo pris |
-| Effectif | 6 à 12 joueurs (bornes du moteur) |
+| Pseudo | Normalisé (NFC), espaces réduits, contrôles et **tous** les caractères de format retirés (un emoji composé par ZWJ s'y décompose) ; U+2800 et les remplisseurs hangul comptent comme des espaces ; 1 à 20 points de code. Unicité en NFKC avec casse repliée approchée (« ß » et « ss » se valent) ; les homoglyphes entre écritures (« а » cyrillique / « a » latin) ne sont pas traités. L'unicité ignore aussi les caractères « ignorables par défaut » (sélecteurs de variante, U+034F) ; un pseudo fait uniquement de tels caractères est refusé (NAME_INVALID). Ordre des refus à l'arrivée : partie déjà commencée, salon plein, pseudo invalide, pseudo pris |
+| Effectif | 6 à 12 joueurs (bornes du moteur). Le message `lobby` annonce les bornes de la config du salon (`minPlayers` / `maxPlayers`), celles que le serveur applique à l'arrivée et au lancement ; elles valent par défaut les bornes du moteur et ne sont réglables par aucune variable d'environnement |
 | Hôte | Le premier arrivé. Au salon d'attente ou en fin de partie, s'il est absent ou déconnecté, le plus ancien membre connecté le devient, et l'ancien ne le redevient pas à son retour. Pendant la partie, l'hôte ne change pas (il n'a aucun pouvoir) |
 | Pouvoirs de l'hôte | Lancer la partie (`start`), choisir la composition (`setRoles`, au salon d'attente), exclure un joueur au salon d'attente (`kick`), relancer une partie (`playAgain`). Rien d'autre |
 | Lancement | Seuls les joueurs **connectés** sont distribués ; les déconnectés du salon d'attente sont retirés. Pas assez ou trop de joueurs : refus. Avec des rôles choisis, le nombre de connectés doit égaler le nombre de rôles (`BAD_PLAYER_COUNT` sinon). `compositions.ts` reste la composition par défaut, utilisée quand aucune liste n'est choisie |
@@ -274,9 +304,16 @@ dans le commentaire en tête de `room.ts`).
 | Chat `wolves` | Loups vivants seulement, pendant toute la nuit ; fermé sinon. Tout autre joueur : interdit |
 | Chat `dead` | Les morts entre eux, à tout moment de la partie, jamais transmis à un vivant. Un vivant qui y écrit : interdit. Fermé au salon d'attente |
 | Destinataires | Figés à l'envoi (tous les membres, connectés ou non) : l'historique envoyé à la reconnexion est filtré sur cette liste, jamais sur l'état courant |
+| Texte du chat | Même nettoyage que le pseudo, mais ZWJ/ZWNJ sont conservés (emoji composés) ; contrôles bidi, étiquettes et autres caractères de format retirés |
 | Bornes du chat | Historique : les 200 derniers messages (canaux mêlés). Message : 500 points de code après nettoyage ; au-delà de 2000 (brut), le protocole refuse avant tout traitement |
-| Bornes du protocole | Message brut 4096 octets au plus ; 32 connexions ouvertes au plus par salon |
+| Création de salon | `POST /rooms` : `Origin` autorisée exigée (`403`), débit limité (`429`). Voir `docs/DEPLOY.md` |
+| Bornes du protocole | Message brut 4096 octets au plus ; 32 connexions par salon. Seules les connexions identifiées sont protégées : au plafond, la plus ancienne non identifiée reçoit `closed NOT_AUTHENTICATED` ; `ROOM_FULL` si toutes le sont. Pas de délai d'identification (pas d'alarme) |
 | Expirations | Salon d'attente sans connexion depuis 15 min ; partie terminée depuis 30 min ; âge maximal 24 h dans tous les cas. Une partie en cours sans connexion n'expire qu'à 24 h. À l'expiration, chaque connecté reçoit `closed ROOM_EXPIRED` |
 | `playAgain` | Hôte seulement, partie terminée seulement. Mêmes membres (déconnectés compris) et même code ; la partie repart du salon d'attente. **Tout le chat est vidé** : on ne conserve ni messages de loups, ni messages de morts |
 | Minuteur | Une seule échéance par phase ; au `timeout`, une seule résolution, puis l'échéance est réarmée même si le moteur échoue (pas de boucle chaude) |
 | Échéance visible | Une étape de nuit n'est communiquée qu'au joueur dont c'est le tour ; publique le jour et pendant les pouvoirs de mort ; aucune en fin de partie |
+| Réveil après hibernation | Les connexions sont reconstruites depuis les attachements des WebSockets, puis réconciliées. Si la liste des joueurs ou l'hôte a changé, `lobby` (et les vues) est rediffusé à tous les connectés ; sans changement, rien n'est envoyé ni réécrit |
+| Réveil non armé | Poser l'alarme est retenté 3 fois de suite, sans délai. Si les 3 échouent, le réveil reste non armé : `alarm()` lève alors une exception pour que la plateforme rejoue l'alarme (rejeu automatique avec attente croissante à partir de 2 s, 6 essais au plus : **confirmé par la documentation Cloudflare**) ; hors `alarm()`, il est retenté à l'événement suivant. Aucun minuteur JS. Reste non couvert : un échec hors `alarm()` alors qu'une alarme plus tardive existe, ou un `create` dont les 3 essais échouent, attend le prochain événement |
+| Stockage illisible | Panne de lecture ou instantané illisible : `500 INTERNAL`, sockets gardées ouvertes (un message reçoit `error INTERNAL`), rien n'est écrasé ni supprimé, et la lecture est retentée à chaque entrée (requête, message, alarme). Ce n'est pas un salon expiré. Un salon dont l'instantané reste illisible est bloqué jusqu'à intervention humaine |
+| Reprise dans un salon expiré | Reprise arrivée avant le passage du minuteur d'expiration : la connexion reçoit `closed ROOM_EXPIRED` seul, ni `welcome` ni jeton, et n'est pas rattachée au joueur |
+| Connexion fermée par le serveur | L'attachement (`playerId`) est vidé avant `close` : une socket fermée restée dans `getWebSockets()` ne peut pas être rattachée à son joueur au réveil suivant, quel que soit l'ordre de la liste |
