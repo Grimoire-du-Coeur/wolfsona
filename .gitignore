@@ -42,3 +42,9 @@ desktop.ini
 .wrangler/
 dist-worker/
 .dev.vars
+
+# Client web
+dist-types/
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/config.local.json

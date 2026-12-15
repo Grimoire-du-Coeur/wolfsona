@@ -7,6 +7,19 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Client web (`@wolfsona/client`, Vite + Preact) : accueil (créer ou rejoindre avec pseudo et code,
+  lien d'invitation `/?code=`), salon d'attente, révélation du rôle, nuit, aube et jour, vote,
+  pouvoir de mort de La Tour, fin de partie avec relance, chat à trois canaux, reprise de
+  session après fermeture de l'onglet, reconnexion automatique, textes et erreurs FR/EN. Le
+  coeur (`core/`, sans DOM, ports injectés, store-réducteur) est testé et couvert ; seule la
+  vue filtrée `viewFor` y arrive.
+- Système de design : jetons, thèmes nuit et jour, polices Dela Gothic One et Cinzel
+  auto-hébergées (OFL), motifs de camp (la couleur n'est jamais seule), carte d'arcane avec repli
+  typographique sans illustration, mouvement coupé sous `prefers-reduced-motion`. Voir
+  `docs/DESIGN-SYSTEM.md`.
+- `npm run dev` (`scripts/dev.mjs`) : serveur et client lancés ensemble.
+- Documentation : `docs/DESIGN-SYSTEM.md`, section client de `docs/ARCHITECTURE.md`, section
+  Cloudflare Pages de `docs/DEPLOY.md`, choix de présentation du client dans `docs/ENGINE.md`.
 - Partie de test : test de bout en bout à 7 bots (`packages/server/src/bots/partie.e2e.test.ts`,
   vraies WebSockets contre le vrai serveur, contrôle de fuite d'information, reprise de session),
   script `npm run bots --workspace @wolfsona/server` pour essayer le site en local (tout serveur
@@ -84,12 +97,19 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Modifié
 
+- `docs/DEPLOY.md` : l'hébergement du client n'est plus hors périmètre : Cloudflare Pages,
+  `VITE_SERVER_URL` fixée au build, `CORS_ORIGINS` côté serveur, illustrations copiées au build
+  seulement.
+- `.env.example` : variable `VITE_SERVER_URL` du client.
+- Corrections du client : le nombre de joueurs manquant au salon compte les joueurs connectés ;
+  les échecs d'envoi (sans connexion) ne sont plus ignorés en silence.
 - Hébergement : Cloudflare Workers + Durable Objects (plan gratuit) retenu à la place du VPS, client
   sur Cloudflare Pages ; Node conservé pour le local et en repli. `docs/DEPLOY.md` réécrit,
   `docs/ARCHITECTURE.md` et `.env.example` mis à jour, révision consignée dans `docs/DESIGN.md`.
-- Interface : Svelte 5 + Vite retenu pour `packages/client`.
+- Interface : Preact + Vite retenu pour `packages/client` (décision du mainteneur du 14/12/2026). Les décisions v1 annonçaient Svelte 5 ; Preact est conservé parce que le client était déjà construit et testé avec.
 - Flux de branches : `develop` intègre le travail, `main` ne reçoit que des versions (voir
   `CONTRIBUTING.md`).
+- Client aligné sur le protocole de `develop` : `lobby.roles` et les bornes de la config (`minPlayers` / `maxPlayers`) lus, `RATE_LIMITED` / `FORBIDDEN` traduits, les 22 arcanes, leurs événements et les deux nouveaux vainqueurs (Le Pendu, Le Diable) affichés, pouvoirs à cible unique des nouveaux arcanes proposés. Limites connues : Le Jugement est réduit à passer, le pouvoir de jour de la Tempérance, l'affichage de l'allégeance et des conversions et l'éditeur de rôles (`setRoles`) arrivent avec #30 et #34.
 - Outillage `.claude/` ignoré par Prettier et ESLint.
 - Script `dev` du serveur : construit `@wolfsona/shared` puis lance `tsx watch` (au lieu de
   `node --watch --experimental-strip-types`).

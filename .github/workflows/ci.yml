@@ -45,6 +45,9 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: 'false'
 
+      - name: Client web (build)
+        run: npm run build --workspace @wolfsona/client
+
       - name: Garde-fou — aucun asset sous licence dans le dépôt
         run: |
           if git ls-files 'assets/arcanes/**' | grep -vE '(\.gitkeep|README\.md)$' | grep -q .; then
