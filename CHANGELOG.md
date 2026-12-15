@@ -7,6 +7,9 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Déploiement : workflow `.github/workflows/deploy.yml` déclenché par un tag `v*` (ou à la main),
+  smoke test `npm run smoke --workspace @wolfsona/server`, et dans `docs/DEPLOY.md` les sections
+  « Premier déploiement », « Vérifications manuelles » et « Retour arrière ».
 - Client web (`@wolfsona/client`, Vite + Preact) : accueil (créer ou rejoindre avec pseudo et code,
   lien d'invitation `/?code=`), salon d'attente, révélation du rôle, nuit, aube et jour, vote,
   pouvoir de mort de La Tour, fin de partie avec relance, chat à trois canaux, reprise de
