@@ -1,5 +1,7 @@
 // Smoke test d'un serveur Wolfsona déployé (Node ou Worker) : un seul salon, deux joueurs,
 // toutes les étapes qui touchent la configuration réelle (CORS, origine WebSocket, reprise).
+// Le test envoie l'origine du client déployé à la création du salon et sur la WebSocket,
+// et vérifie que le serveur refuse les autres (origine étrangère ou absente).
 // Sortie développeur : les textes sont en français et ne passent pas par le système de traduction.
 import WebSocket from 'ws';
 import type { ServerMessage } from '../protocol/index.js';
@@ -181,6 +183,35 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
       },
     },
     {
+      name: 'create-room-refusee',
+      budget: 2 * timeoutMs,
+      run: async () => {
+        const attempt = async (headers: Record<string, string>): Promise<Response> => {
+          const res = await fetch(`${serverUrl}/rooms`, {
+            method: 'POST',
+            headers,
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          // Corps ignoré (texte brut ou JSON selon le serveur) : on libère la connexion.
+          await res.body?.cancel().catch(() => undefined);
+          return res;
+        };
+        const noOrigin = await attempt({});
+        if (noOrigin.status !== 403) {
+          throw new Error(
+            `création acceptée sans origine autorisée (HTTP ${String(noOrigin.status)}) : la protection d'origine n'est pas active`,
+          );
+        }
+        const foreign = await attempt({ Origin: FOREIGN_ORIGIN });
+        if (foreign.status !== 403 || foreign.headers.has('access-control-allow-origin')) {
+          throw new Error(
+            `création acceptée sans origine autorisée (HTTP ${String(foreign.status)}) : la protection d'origine n'est pas active`,
+          );
+        }
+        return 'POST /rooms refusé (403) sans Origin et depuis une origine étrangère';
+      },
+    },
+    {
       name: 'create-room',
       budget: timeoutMs,
       run: async () => {
@@ -189,6 +220,19 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
           headers: { Origin: origin },
           signal: AbortSignal.timeout(timeoutMs),
         });
+        if (res.status === 429) {
+          const retryAfter = res.headers.get('retry-after');
+          await res.body?.cancel().catch(() => undefined);
+          throw new Error(
+            `création limitée (HTTP 429, RATE_LIMITED) : ${
+              retryAfter === null ? 'Retry-After absent' : `réessayer dans ${retryAfter} s`
+            }`,
+          );
+        }
+        if (res.status === 403) {
+          await res.body?.cancel().catch(() => undefined);
+          throw new Error(`HTTP 403 : l'origine ${origin} n'est pas dans CORS_ORIGINS du serveur`);
+        }
         if (res.status !== 201) throw new Error(`HTTP ${String(res.status)} au lieu de 201`);
         const allowed = res.headers.get('access-control-allow-origin');
         if (allowed !== origin) {
@@ -202,24 +246,32 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     },
     {
       name: 'ws-origin-refusee',
-      budget: timeoutMs,
+      budget: 2 * timeoutMs,
       run: async () => {
-        const status = await new Promise<number>((resolve, reject) => {
-          const ws = new WebSocket(wsUrl(serverUrl, ctx.code), { origin: FOREIGN_ORIGIN });
-          ws.once('open', () => {
-            ws.terminate();
-            reject(new Error('connexion acceptée depuis une origine non autorisée'));
+        const refusedStatus = (wsOrigin?: string): Promise<number> =>
+          new Promise<number>((resolve, reject) => {
+            const url = wsUrl(serverUrl, ctx.code);
+            const ws = new WebSocket(
+              url,
+              wsOrigin === undefined ? undefined : { origin: wsOrigin },
+            );
+            ws.once('open', () => {
+              ws.terminate();
+              reject(new Error('connexion acceptée depuis une origine non autorisée'));
+            });
+            ws.once('unexpected-response', (_req, res) => {
+              res.destroy();
+              resolve(res.statusCode ?? 0);
+            });
+            ws.once('error', (error) => {
+              reject(error);
+            });
           });
-          ws.once('unexpected-response', (_req, res) => {
-            res.destroy();
-            resolve(res.statusCode ?? 0);
-          });
-          ws.once('error', (error) => {
-            reject(error);
-          });
-        });
-        if (status !== 403) throw new Error(`HTTP ${String(status)} au lieu de 403`);
-        return 'origine étrangère refusée (403)';
+        const foreign = await refusedStatus(FOREIGN_ORIGIN);
+        if (foreign !== 403) throw new Error(`HTTP ${String(foreign)} au lieu de 403`);
+        const none = await refusedStatus();
+        if (none !== 403) throw new Error(`sans Origin : HTTP ${String(none)} au lieu de 403`);
+        return 'WebSocket refusée (403) depuis une origine étrangère et sans Origin';
       },
     },
     {
@@ -231,6 +283,9 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
         ctx.players.push(first, second);
         if (first.id === second.id) throw new Error('identifiants de joueur identiques');
         const lobby = await second.conn.waitFor('lobby', (l) => l.players.length === 2);
+        if (!('roles' in lobby)) {
+          throw new Error("lobby sans champ roles : serveur antérieur à la composition par l'hôte");
+        }
         return `2 joueurs dans le lobby (${lobby.code})`;
       },
     },

@@ -31,25 +31,32 @@ jobs:
   deploy:
     name: Worker, client, smoke test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # L'environnement `production` porte les secrets et peut exiger une approbation.
     environment: production
     steps:
       # Historique complet : nécessaire pour comparer le commit déployé à main.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Garde : on ne déploie que du code déjà présent sur main (un tag posé sur une autre
       # branche, ou un workflow_dispatch lancé depuis une autre ref, est refusé).
+      # fetch-depth: 0 récupère déjà toutes les branches : pas de `git fetch` (les identifiants
+      # ne sont pas conservés). Si origin/main est absente, la garde échoue (fail-closed).
       - name: Garde — le commit doit appartenir à main
         run: |
-          git fetch origin main
+          if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+            echo "::error::origin/main introuvable"
+            exit 1
+          fi
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::Le commit $GITHUB_SHA n'est pas sur main : le déploiement en production n'est autorisé que depuis main."
             exit 1
           fi
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -69,6 +76,23 @@ jobs:
             fi
           done
           exit "$missing"
+
+      # CORS_ORIGINS (packages/server/wrangler.toml) doit contenir l'origine exacte du client,
+      # sinon le Worker refuserait toutes les requêtes du client déployé.
+      - name: Garde — CORS_ORIGINS contient l'origine du client
+        env:
+          CLIENT_ORIGIN: ${{ vars.CLIENT_ORIGIN }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const toml = fs.readFileSync("packages/server/wrangler.toml", "utf8");
+            const match = toml.match(/^\s*CORS_ORIGINS\s*=\s*"([^"]*)"/m);
+            const origins = match ? match[1].split(",").map((o) => o.trim()) : [];
+            if (!origins.includes(process.env.CLIENT_ORIGIN)) {
+              console.log("::error::CLIENT_ORIGIN (" + process.env.CLIENT_ORIGIN + ") ne figure pas dans CORS_ORIGINS de packages/server/wrangler.toml");
+              process.exit(1);
+            }
+          '
 
       - run: npm ci
 

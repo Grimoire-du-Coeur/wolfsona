@@ -59,7 +59,7 @@ plus récent.
    origines exactes sont les seules autorisées à ouvrir une WebSocket **et à créer un salon**.
    La valeur du dépôt (`https://client.invalid`) est volontairement inutilisable : tant qu'elle
    reste, toute WebSocket et toute création de salon répond `403`. Marche à suivre :
-   1. déployer le client (hors périmètre, voir plus haut) et relever son origine exacte :
+   1. déployer le client (voir la section « Le client web sur Cloudflare Pages » plus bas) et relever son origine exacte :
       schéma, hôte et port éventuel, **sans chemin ni barre finale** (`https://jeu.example.org`) ;
    2. la mettre dans `CORS_ORIGINS` ; plusieurs origines se séparent par des virgules (par exemple
       le domaine et une adresse d'aperçu) ;
@@ -248,7 +248,10 @@ booléenne `deployer_client`, `true` par défaut). Enchaînement : `npm ci`, `np
 construction de `@wolfsona/shared`, `wrangler deploy` (Wrangler est celui du `package-lock.json`),
 construction du client avec `VITE_SERVER_URL`, puis
 `wrangler pages deploy packages/client/dist --project-name <nom> --branch main --commit-hash <sha>`
-(`<sha>` : le commit déployé), puis le smoke test. Toutes les sources citées ont été
+(`<sha>` : le commit déployé), puis le smoke test. Avant tout déploiement, une garde vérifie que
+`CLIENT_ORIGIN` figure dans `CORS_ORIGINS` de `packages/server/wrangler.toml` et la garde de tag
+vérifie l'ascendance de `main` (étapes 6 et 7). Les actions GitHub sont épinglées par SHA complet
+(Dependabot les met à jour) et `checkout` ne conserve pas les identifiants. Toutes les sources citées ont été
 consultées le 2026-12-10 ; ce qui n'est pas confirmé est marqué **à vérifier**.
 
 - [ ] **1. Compte Cloudflare de l'organisation et accès.** Créer ou retrouver le compte de
@@ -318,7 +321,8 @@ consultées le 2026-12-10 ; ce qui n'est pas confirmé est marqué **à vérifie
   <https://developers.cloudflare.com/workers/wrangler/commands/workers/> : **à vérifier**). La
   valeur vient donc de `packages/server/wrangler.toml` (`[vars]`) : y mettre l'adresse réelle du
   client (valeur publique, pas un secret), la committer, **avant** de tagger. Contrôler la valeur
-  réellement servie par le test de refus d'origine du smoke test.
+  réellement servie par le test de refus d'origine du smoke test. Le workflow refuse de déployer
+  si `CLIENT_ORIGIN` ne figure pas dans `CORS_ORIGINS` de `wrangler.toml`.
 - [ ] **7. Fusion et tag.** Fusionner `develop` dans `main` par PR (voir
   [CONTRIBUTING.md](../CONTRIBUTING.md)), puis, depuis `main` à jour :
 
@@ -331,9 +335,8 @@ consultées le 2026-12-10 ; ce qui n'est pas confirmé est marqué **à vérifie
   Le workflow démarre sur le tag, attend l'approbation de l'environnement `production`, puis
   déploie. À défaut de nouveau tag : onglet _Actions_ > _Déploiement_ > _Run workflow_, en choisissant
   comme référence (sélecteur « Use workflow from », choix d'un tag dans ce sélecteur : **à
-  vérifier**) un tag `v*` existant, déjà sur `main` (cocher ou non `deployer_client`). Un tag dont le commit n'est pas dans `main` est refusé par la garde ; la
-  disponibilité de `origin/main` après un `checkout` d'un tag est **à vérifier** (la documentation
-  GitHub consultée ne la couvre pas).
+  vérifier**) un tag `v*` existant, déjà sur `main` (cocher ou non `deployer_client`). Le workflow récupère l'historique complet (`fetch-depth: 0`) ; la garde échoue
+  si `origin/main` est absent ou si le tag n'est pas un ancêtre de `main`.
 - [ ] **8. Smoke test.** Lancé par le workflow en fin de déploiement ; à relancer à la main :
 
   ```bash
@@ -341,14 +344,49 @@ consultées le 2026-12-10 ; ce qui n'est pas confirmé est marqué **à vérifie
   ```
 
   Options : `--idle <secondes>` (attente sans trafic après la reprise, puis échange d'un message
-  de chat public entre les deux joueurs) et `--timeout <ms>`. Étapes :
-  `/health`, préflight CORS puis `POST /rooms`, création d'un salon, refus d'une WebSocket
-  d'origine non autorisée, arrivée de deux joueurs, `GET /rooms/:code`, déconnexion puis
-  reprise avec le jeton, départ. Codes de sortie : 0 = toutes les étapes ont réussi ; 1 = une étape a
-  échoué (son nom est affiché sur la ligne « ÉCHEC ») ; 2 = arguments invalides (l'usage est
-  affiché). Il ne crée qu'un salon. Les PR de réveil après hibernation (#22) et de limites d'abus
-  (#20) ne sont pas fusionnées : le smoke test passe sans elles, mais #20 pourrait limiter des
-  créations de salon répétées.
+  de chat public entre les deux joueurs) et `--timeout <ms>`. `--origin` doit être l'origine exacte
+  du client (schéma, hôte, port éventuel, sans chemin) ; la ligne de commande la normalise (casse,
+  barre finale, port par défaut) et rejette un chemin, une requête ou des identifiants (sortie 2).
+  Étapes, dans l'ordre :
+  1. `health` ;
+  2. `cors-preflight` ;
+  3. `create-room-refusee` : `POST /rooms` refusé (`403`) sans `Origin` et depuis une origine
+     étrangère ;
+  4. `create-room` ;
+  5. `ws-origin-refusee` : WebSocket refusée depuis une origine étrangère et sans `Origin` ;
+  6. `join` : arrivée de deux joueurs (le salon d'attente inclut les rôles) ;
+  7. `room-info` : `GET /rooms/:code` ;
+  8. `deconnexion` ;
+  9. `resume` : reprise avec le jeton ;
+  10. `idle` (facultatif, avec `--idle`) ;
+  11. `leave` : départ.
+
+  Codes de sortie : 0 = toutes les étapes ont réussi ; 1 = une étape a échoué (son nom est
+  affiché sur la ligne « ÉCHEC ») ; 2 = arguments invalides (l'usage est affiché). Le smoke test
+  crée un salon par exécution ; la création est limitée à 5 par minute et par IP et à 12 par
+  minute au total. Sur `429`, il échoue à `create-room` et affiche `Retry-After` : attendre puis
+  relancer, il ne réessaie jamais de lui-même. Les requêtes refusées ne comptent pas dans la
+  limite.
+
+  | Échec | Cause probable |
+  |---|---|
+  | `cors-preflight` ou `create-room` en `403` | `CORS_ORIGINS` diffère de l'origine du client |
+  | `create-room-refusee` | le serveur déployé est antérieur à la protection par origine |
+  | `create-room` en `429` | limite de création atteinte (attendre `Retry-After`) |
+
+  **Essai local du smoke test.** Depuis `packages/server`, lancer un serveur Node :
+
+  ```bash
+  NODE_ENV=test PORT=<port libre> CORS_ORIGINS=http://localhost:5173 npx tsx src/index.ts
+  ```
+
+  puis, depuis la racine :
+
+  ```bash
+  npm run smoke --workspace @wolfsona/server -- --server http://127.0.0.1:<port> --origin http://localhost:5173
+  ```
+
+  Arrêter le serveur ensuite.
 - [ ] **9. Vérifications manuelles** : voir la section suivante.
 
 ### Vérifications manuelles
@@ -359,8 +397,7 @@ avec des journaux en JSON structuré
 (<https://developers.cloudflare.com/workers/observability/logs/real-time-logs/>) ; l'option
 `--format` n'est pas documentée : **à vérifier** avec `npx wrangler tail --help`.
 
-**1. Hibernation réelle des WebSockets.** Les vérifications d'hibernation n'ont de sens
-qu'**après** la fusion de #22 (réveil après hibernation).
+**1. Hibernation réelle des WebSockets.** Vérifier le réveil après hibernation.
 
 1. Ouvrir deux onglets, créer un salon dans l'un, le rejoindre avec l'autre.
 2. Ne rien faire pendant plus longtemps que le délai d'éviction. Ce délai n'est pas chiffré par la

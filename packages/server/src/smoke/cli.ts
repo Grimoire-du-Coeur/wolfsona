@@ -34,6 +34,32 @@ function parseHttpUrl(value: string, flag: string): string | { error: string } {
   return value.replace(/\/+$/, '');
 }
 
+/** Origine navigateur normalisée (schéma, hôte, port éventuel), comparée telle quelle par le serveur. */
+function parseOrigin(value: string, flag: string): string | { error: string } {
+  const invalid = {
+    error: `${flag} : origine attendue (schéma, hôte, port éventuel), sans chemin ni paramètres.`,
+  };
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { error: `${flag} : URL invalide « ${value} ».` };
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return { error: `${flag} : l'URL doit commencer par http:// ou https://.` };
+  }
+  if (
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    url.username !== '' ||
+    url.password !== ''
+  ) {
+    return invalid;
+  }
+  return url.origin;
+}
+
 function parseNumber(value: string, flag: string, allowZero: boolean): number | { error: string } {
   const n = Number(value);
   if (value.trim() === '' || !Number.isFinite(n) || n < 0 || (!allowZero && n === 0)) {
@@ -62,7 +88,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   if (origin === undefined) return { ok: false, error: '--origin est obligatoire.' };
   const serverUrl = parseHttpUrl(server, '--server');
   if (typeof serverUrl !== 'string') return { ok: false, error: serverUrl.error };
-  const clientOrigin = parseHttpUrl(origin, '--origin');
+  const clientOrigin = parseOrigin(origin, '--origin');
   if (typeof clientOrigin !== 'string') return { ok: false, error: clientOrigin.error };
 
   let timeoutMs = DEFAULT_TIMEOUT_MS;
