@@ -5,6 +5,7 @@
 //   new Bot({ url, code, name, origin, seed, index, lang, chat, strict, thinkMs?, log?, skipTurn? })
 //   join() / resume() : ouvrent la socket, résolvent au `welcome` (rejettent en cas d'erreur).
 //   start() : lance la partie (hôte). disconnect() : ferme sans `leave`. leave() : quitte.
+//   setRoles(roles) : choisit la composition (hôte seulement, tests ; cli.ts ne l'appelle pas).
 //   sendChat(channel, text) ; waitFor(pred, timeoutMs).
 //   Lecture : playerId, token, view, frames, messages, errors, ended, connected, stopped, stopCode.
 //
@@ -16,7 +17,7 @@
 import WebSocket from 'ws';
 import type { PlayerView } from '@wolfsona/shared';
 import type { ChatChannel, ClientMessage, ServerMessage } from '../protocol/index.js';
-import { decide, turnKey } from './strategy.js';
+import { dayPower, decide, turnKey } from './strategy.js';
 import { chatLine, type BotLang } from './phrases.js';
 import { wsUrl } from './http.js';
 
@@ -172,6 +173,12 @@ export class Bot {
     this.log('quitte le salon');
     this.send({ type: 'leave' });
     await this.closeSocket();
+  }
+
+  /** Choisit la composition des rôles (l'hôte seulement, avant la partie) ; null = par défaut. */
+  setRoles(roles: readonly string[] | null): void {
+    this.log('choisit la composition');
+    this.send({ type: 'setRoles', roles });
   }
 
   sendChat(channel: ChatChannel, text: string): void {
@@ -406,6 +413,12 @@ export class Bot {
       else if (view.phase === 'night' && view.you.role === 'MOON') {
         this.sendChat('wolves', this.line('wolves', view));
       }
+    }
+    // Pouvoir de jour : le serveur répond par un état de même clé de tour, déjà marquée traitée.
+    const power = dayPower(view, this.options.seed, this.options.index);
+    if (power !== null) {
+      this.log(`agit (${key}) : ${power.kind}`);
+      this.send({ type: 'action', action: power });
     }
     const action = decide(view, this.options.seed, this.options.index);
     if (action === null) return;

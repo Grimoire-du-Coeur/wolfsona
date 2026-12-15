@@ -2,6 +2,11 @@
 // l'adaptateur Node (`src/node/server.ts`). Le Worker ne garde AUCUN état : chaque salon est un
 // Durable Object nommé par son code, auquel il transmet la requête sous un chemin interne.
 import {
+  CREATE_LIMIT_GLOBAL,
+  CREATE_LIMIT_PER_IP,
+  CREATE_MAX_KEYS,
+  CREATE_WINDOW_MS,
+  createRateLimiter,
   cryptoRng,
   generateRoomCode,
   isOriginAllowed,
@@ -17,6 +22,47 @@ const WS_PATH = /^\/rooms\/([^/]+)\/ws$/;
 const ROOM_PATH = /^\/rooms\/([^/]+)$/;
 /** Hôte fictif : les requêtes vers un Durable Object n'en ont pas de réel. */
 const INTERNAL_ORIGIN = 'https://room.internal';
+
+const RETRY_AFTER = String(Math.ceil(CREATE_WINDOW_MS / 1000));
+const UNKNOWN_IP = 'inconnue';
+
+// Limiteurs en mémoire : propres à CHAQUE isolat du Worker (ni partagés ni persistants), donc
+// « au mieux ». Le binding `CREATE_LIMITER` (wrangler.toml) vient en complément.
+function makeLimiters() {
+  return {
+    perIp: createRateLimiter({
+      limit: CREATE_LIMIT_PER_IP,
+      windowMs: CREATE_WINDOW_MS,
+      maxKeys: CREATE_MAX_KEYS,
+    }),
+    global: createRateLimiter({
+      limit: CREATE_LIMIT_GLOBAL,
+      windowMs: CREATE_WINDOW_MS,
+      maxKeys: 1,
+    }),
+  };
+}
+let limiters = makeLimiters();
+
+/** Remet les limiteurs en mémoire à zéro (tests : chaque cas repart d'un état neuf). */
+export function resetCreateLimiters(): void {
+  limiters = makeLimiters();
+}
+
+/** `true` si la création est autorisée ; le binding Cloudflare, s'il existe, a le dernier mot. */
+async function allowCreate(request: Request, env: Env): Promise<boolean> {
+  const ip = request.headers.get('CF-Connecting-IP') ?? UNKNOWN_IP;
+  const now = Date.now();
+  if (!limiters.perIp.allow(ip, now) || !limiters.global.allow('global', now)) return false;
+  if (env.CREATE_LIMITER === undefined) return true;
+  try {
+    return (await env.CREATE_LIMITER.limit({ key: ip })).success;
+  } catch {
+    // Binding en panne : on continue avec le seul limiteur en mémoire. Pas d'IP dans le journal.
+    console.error('[wolfsona] binding CREATE_LIMITER indisponible, limiteur en mémoire seul');
+    return true;
+  }
+}
 
 function corsHeaders(request: Request, config: ServerConfig): Record<string, string> {
   const origin = request.headers.get('Origin') ?? undefined;
@@ -101,6 +147,24 @@ async function route(request: Request, env: Env, config: ServerConfig): Promise<
   }
   if (path === '/rooms') {
     if (method !== 'POST') return reply(405, { code: 'METHOD_NOT_ALLOWED' });
+    const origin = request.headers.get('Origin') ?? undefined;
+    if (
+      origin === undefined ||
+      !isOriginAllowed(origin, config.corsOrigins, { allowWildcard: config.allowWildcardOrigin })
+    ) {
+      return reply(403, { code: 'FORBIDDEN' });
+    }
+    if (!(await allowCreate(request, env))) {
+      return new Response(JSON.stringify({ code: 'RATE_LIMITED' }), {
+        status: 429,
+        headers: {
+          ...corsHeaders(request, config),
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Retry-After': RETRY_AFTER,
+        },
+      });
+    }
     const code = await createRoom(env);
     return code === null ? reply(503, { code: 'INTERNAL' }) : reply(201, { code });
   }

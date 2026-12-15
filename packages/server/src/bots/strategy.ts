@@ -10,9 +10,14 @@
 //     Renvoie directement un `ClientAction` du protocole (packages/server/src/protocol), que
 //     bot.ts emballe tel quel dans `{ type: 'action', action }` :
 //       - jour          : { kind: 'vote', target: PlayerId | null }   (null = vote blanc)
+//       - jour (pouvoir): { kind: 'day', targets, options? }   (voir dayPower)
 //       - nuit          : { kind: 'night', targets, options? }
 //       - deathTriggers : { kind: 'deathAction', targets }
-//     `null` si turnKey est null, ou si le rôle n'a rien à faire (FOOL / TOWER la nuit).
+//     `null` si turnKey est null, ou si le rôle n'a rien à faire (`null` la nuit : rôles sans
+//     étape de nuit). Les 22 rôles du registre sont couverts.
+//   dayPower(view, seed, index): ClientAction | null
+//     Pouvoir exercé pendant le vote du jour (action `day`) : seule Tempérance déclare `annul`,
+//     une fois par partie. À jouer en plus de `decide` (le vote), avec son propre tirage.
 //
 // Déterminisme : le générateur dérive de (seed, index, turnKey) par un hachage FNV-1a, donc la
 // décision ne dépend ni de l'ordre d'arrivée des messages ni d'un état caché. Pas d'horloge, pas
@@ -33,6 +38,12 @@ const SAVE_RATE = 0.5;
 const POISON_RATE = 0.15;
 /** Chances que La Tour ne tire sur personne. */
 const TOWER_PASS_RATE = 0.2;
+/** Chances que Le Hiérophante tente une conversion (si elle n'est pas épuisée). */
+const CONVERT_RATE = 0.5;
+/** Chances que Le Jugement tente une résurrection (si elle n'est pas épuisée). */
+const REVIVE_RATE = 0.7;
+/** Chances que Tempérance déclare l'annulation du vote, un jour donné. */
+const ANNUL_RATE = 0.3;
 
 /** FNV-1a 32 bits sur les unités UTF-16 de la chaîne. */
 function fnv1a(text: string): number {
@@ -62,6 +73,34 @@ function night(targets: readonly PlayerId[], options?: readonly string[]): Clien
   return options === undefined ? { kind: 'night', targets } : { kind: 'night', targets, options };
 }
 
+function lastTarget(view: PlayerView, key: string): string | null {
+  const value = view.you.roleState[key];
+  return typeof value === 'string' ? value : null;
+}
+
+/** Un joueur de `pool` hors `banned` ; cibles vides s'il n'y en a aucun. */
+function one(rng: Rng, pool: PlayerView['players'], banned: string | null = null): ClientAction {
+  const target = choose(
+    rng,
+    pool.filter((p) => p.id !== banned),
+  );
+  return night(target === undefined ? [] : [target.id]);
+}
+
+/**
+ * Pouvoir de jour : Tempérance déclare `annul` (une fois par partie, au plus une fois par jour).
+ * Tirage indépendant de celui du vote, donc `decide` n'en est pas modifié.
+ */
+export function dayPower(view: PlayerView, seed: number, index: number): ClientAction | null {
+  const key = turnKey(view);
+  if (key === null || view.phase !== 'day' || view.you.role !== 'TEMPERANCE') return null;
+  const state = view.you.roleState;
+  if (state['annulUsed'] === true || state['annulRound'] === view.round) return null;
+  const rng = seededRng(fnv1a(`${String(seed)}|${String(index)}|${key}|day`));
+  if (rng() >= ANNUL_RATE) return null;
+  return { kind: 'day', targets: [], options: ['annul'] };
+}
+
 export function decide(view: PlayerView, seed: number, index: number): ClientAction | null {
   const key = turnKey(view);
   if (key === null) return null;
@@ -74,7 +113,7 @@ export function decide(view: PlayerView, seed: number, index: number): ClientAct
       return { kind: 'vote', target: choose(rng, others)?.id ?? null };
     }
     case 'deathTriggers': {
-      // Seule La Tour a un pouvoir de mort ; elle peut ne viser personne.
+      // La Tour et L'Étoile ont un pouvoir de mort ; elles peuvent ne viser personne.
       const target = rng() < TOWER_PASS_RATE ? undefined : choose(rng, others)?.id;
       return { kind: 'deathAction', targets: target === undefined ? [] : [target] };
     }
@@ -87,6 +126,10 @@ export function decide(view: PlayerView, seed: number, index: number): ClientAct
       return unreachable;
     }
   }
+}
+
+function aliveAll(view: PlayerView): PlayerView['players'] {
+  return view.players.filter((p) => p.alive);
 }
 
 function nightAction(
@@ -104,9 +147,27 @@ function nightAction(
       );
       return night(prey === undefined ? [] : [prey.id]);
     }
-    case 'PRIESTESS': {
-      const target = choose(rng, others);
-      return night(target === undefined ? [] : [target.id]);
+    case 'PRIESTESS':
+    case 'FORTUNE':
+    case 'DEVIL':
+      return one(rng, others);
+    case 'SUN':
+      return one(rng, others, lastTarget(view, 'lit'));
+    case 'EMPRESS':
+      return one(rng, aliveAll(view), lastTarget(view, 'lastProtected'));
+    case 'MAGICIAN':
+      return one(rng, aliveAll(view), lastTarget(view, 'lastVeiled'));
+    case 'HIEROPHANT': {
+      // Les deux tirages sont toujours consommés (déterminisme indépendant de l'état).
+      const want = rng() < CONVERT_RATE;
+      const pick = one(rng, others);
+      return want && view.you.roleState['conversionUsed'] !== true ? pick : night([]);
+    }
+    case 'JUDGEMENT': {
+      const want = rng() < REVIVE_RATE;
+      const dead = view.players.filter((p) => !p.alive && p.id !== view.you.id);
+      const pick = one(rng, dead);
+      return want && view.you.roleState['revivalUsed'] !== true ? pick : night([]);
     }
     case 'HERMIT':
       return night([], rng() < PEEK_RATE ? ['peek'] : []);
@@ -131,7 +192,15 @@ function nightAction(
       return night(poison, canSave && wantSave ? ['save'] : []);
     }
     case 'FOOL':
+    case 'EMPEROR':
+    case 'CHARIOT':
+    case 'JUSTICE':
+    case 'STRENGTH':
+    case 'HANGED_MAN':
+    case 'TEMPERANCE':
     case 'TOWER':
+    case 'STAR':
+    case 'WORLD':
       return null;
     default: {
       const unreachable: never = role;

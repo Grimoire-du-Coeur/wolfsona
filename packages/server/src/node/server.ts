@@ -15,6 +15,11 @@ import type { Duplex } from 'node:stream';
 import type { Rng } from '@wolfsona/shared';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import {
+  CREATE_LIMIT_GLOBAL,
+  CREATE_LIMIT_PER_IP,
+  CREATE_MAX_KEYS,
+  CREATE_WINDOW_MS,
+  createRateLimiter,
   cryptoRng,
   generateRoomCode,
   isOriginAllowed,
@@ -38,6 +43,12 @@ export interface NodeServerOptions {
   readonly rng?: Rng;
   /** Réglages de salon ; par défaut ceux de `config.room`. */
   readonly roomConfig?: RoomConfig;
+  /** Limite de création de salons par fenêtre ; par défaut 5 par IP et 12 au total par minute. */
+  readonly createLimit?: {
+    readonly perIp: number;
+    readonly global: number;
+    readonly windowMs: number;
+  };
   /** Période du ping/pong ; 30 s par défaut. */
   readonly heartbeatMs?: number;
   /** Journal d'exploitation (hors protocole) ; `console.error` par défaut. */
@@ -82,6 +93,23 @@ export function createServer(options: NodeServerOptions): NodeServer {
     ((message: string, error?: unknown) => {
       console.error(`[wolfsona] ${message}`, error ?? '');
     });
+
+  const createLimit = options.createLimit ?? {
+    perIp: CREATE_LIMIT_PER_IP,
+    global: CREATE_LIMIT_GLOBAL,
+    windowMs: CREATE_WINDOW_MS,
+  };
+  const perIpLimiter = createRateLimiter({
+    limit: createLimit.perIp,
+    windowMs: createLimit.windowMs,
+    maxKeys: CREATE_MAX_KEYS,
+  });
+  const globalLimiter = createRateLimiter({
+    limit: createLimit.global,
+    windowMs: createLimit.windowMs,
+    maxKeys: 1,
+  });
+  const retryAfter = String(Math.ceil(createLimit.windowMs / 1000));
 
   const rooms = new Map<string, Room>();
   const sockets = new Map<string, Socket>();
@@ -181,6 +209,13 @@ export function createServer(options: NodeServerOptions): NodeServer {
   const originAllowed = (origin: string | undefined): boolean =>
     isOriginAllowed(origin, config.corsOrigins, { allowWildcard: config.allowWildcardOrigin });
 
+  /** IP du client : celle de la socket, ou `X-Real-IP` derrière un proxy de confiance. */
+  function clientIp(req: IncomingMessage): string {
+    const forwarded = config.trustProxy ? req.headers['x-real-ip'] : undefined;
+    const ip = typeof forwarded === 'string' ? forwarded.trim() : req.socket.remoteAddress;
+    return ip === undefined || ip === '' ? 'inconnue' : ip;
+  }
+
   function corsHeaders(req: IncomingMessage): Record<string, string> {
     const origin = req.headers.origin;
     if (!originAllowed(origin) || origin === undefined) return { Vary: 'Origin' };
@@ -198,9 +233,11 @@ export function createServer(options: NodeServerOptions): NodeServer {
     res: ServerResponse,
     status: number,
     body: unknown,
+    extraHeaders: Record<string, string> = {},
   ): void {
     res.writeHead(status, {
       ...corsHeaders(req),
+      ...extraHeaders,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
     });
@@ -228,6 +265,16 @@ export function createServer(options: NodeServerOptions): NodeServer {
     if (path === '/rooms') {
       if (method !== 'POST') {
         sendJson(req, res, 405, { code: 'METHOD_NOT_ALLOWED' });
+        return;
+      }
+      const origin = req.headers.origin;
+      if (origin === undefined || !originAllowed(origin)) {
+        sendJson(req, res, 403, { code: 'FORBIDDEN' });
+        return;
+      }
+      const now = clock();
+      if (!perIpLimiter.allow(clientIp(req), now) || !globalLimiter.allow('global', now)) {
+        sendJson(req, res, 429, { code: 'RATE_LIMITED' }, { 'Retry-After': retryAfter });
         return;
       }
       const code = await createRoom();

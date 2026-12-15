@@ -11,7 +11,15 @@ import {
 } from '@wolfsona/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { KNOWN_PROTOCOL_CODES, type ServerMessage } from '../protocol/index.js';
-import { playToEnd, Rig, TEST_CODE, type LoggedMessage } from './testing/harness.js';
+import {
+  playToEnd,
+  Rig,
+  ROLES_6_NEW,
+  setRoles,
+  TEST_CODE,
+  untilDay,
+  type LoggedMessage,
+} from './testing/harness.js';
 
 /**
  * Graines trouvées par recherche : la partie contient un tir de La Tour (un mort abat un joueur).
@@ -76,6 +84,15 @@ const gameOf = (entry: LoggedMessage): GameState => {
 function mayKnow(game: GameState, viewer: Player, other: Player): boolean {
   if (game.phase.kind === 'ended') return true;
   if (other.id === viewer.id || !other.alive) return true;
+  // Révélation publique par le moteur (L'Empereur) : le rôle est connu de tous.
+  if (
+    game.log.some(
+      (e) =>
+        e.visibleTo === 'all' && e.event.kind === 'roleRevealed' && e.event.player === other.id,
+    )
+  ) {
+    return true;
+  }
   if (game.bonds.some((b) => b.players.includes(viewer.id) && b.players.includes(other.id))) {
     return true;
   }
@@ -101,7 +118,9 @@ function roleLeaks(entry: LoggedMessage, viewerId: PlayerId): string[] {
   const leaks: string[] = [];
   if (entry.message.type !== 'state') {
     // Hors `state`, aucun rôle n'a de raison d'apparaître (jeton exclu : c'est une seule chaîne).
+    // Seule exception : `lobby.roles`, la composition choisie par l'hôte (publique par nature).
     walk(entry.message, [], (path, leaf) => {
+      if (entry.message.type === 'lobby' && path[0] === 'roles') return;
       if (roleIds.has(leaf)) leaks.push(`${path.join('.')}=${leaf}`);
     });
     return leaks;
@@ -126,6 +145,7 @@ function roleLeaks(entry: LoggedMessage, viewerId: PlayerId): string[] {
     } else if (section === 'events' && typeof index === 'number') {
       const event = view.events[index];
       if (event?.kind === 'death' && field === 'role' && known(event.player)) return;
+      if (event?.kind === 'roleRevealed' && field === 'role' && known(event.player)) return;
       if (event?.kind === 'bonded' && field === 'partnerRole' && known(event.partner)) return;
       leaks.push(label);
     } else leaks.push(label);
@@ -217,6 +237,23 @@ describe('anti-fuite sur parties complètes (7 et 12 joueurs)', () => {
       message: { type: 'lobby', status: 'MOON' },
     } as unknown as LoggedMessage;
     expect(roleLeaks(chatLeak, id)).toEqual(['status=MOON']);
+    // `lobby.roles` est tolérée, mais un rôle ailleurs dans `lobby` (pseudo, hostId) reste une fuite.
+    const lobby = (extra: Record<string, unknown>): LoggedMessage =>
+      ({
+        ...entry,
+        message: { type: 'lobby', roles: ['MOON'], ...extra },
+      }) as unknown as LoggedMessage;
+    expect(roleLeaks(lobby({}), id)).toEqual([]);
+    expect(roleLeaks(lobby({ players: [{ name: 'DEATH' }] }), id)).toEqual([
+      'players.0.name=DEATH',
+    ]);
+    expect(roleLeaks(lobby({ hostId: 'FOOL' }), id)).toEqual(['hostId=FOOL']);
+    // La tolérance ne vaut que pour le message `lobby`.
+    const stray = {
+      ...entry,
+      message: { type: 'chat', roles: ['MOON'] },
+    } as unknown as LoggedMessage;
+    expect(roleLeaks(stray, id)).toEqual(['roles.0=MOON']);
   });
 
   it('(c) le canal des loups et celui des morts ne sortent jamais de leur audience', () => {
@@ -325,7 +362,7 @@ const NAME = /^P\d+$/;
 const TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const KEYS: Record<ServerMessage['type'], readonly string[]> = {
   welcome: ['code', 'playerId', 'token', 'type'],
-  lobby: ['code', 'hostId', 'maxPlayers', 'minPlayers', 'players', 'status', 'type'],
+  lobby: ['code', 'hostId', 'maxPlayers', 'minPlayers', 'players', 'roles', 'status', 'type'],
   state: ['deadline', 'now', 'type', 'view'],
   chat: ['message', 'type'],
   chatHistory: ['messages', 'type'],
@@ -369,6 +406,9 @@ function stringViolations(message: ServerMessage, roomCode: string): string[] {
       need('code', message.code === roomCode, message.code);
       need('status', ['lobby', 'playing', 'ended'].includes(message.status), message.status);
       need('hostId', PLAYER_ID.test(message.hostId), message.hostId);
+      for (const r of message.roles ?? []) {
+        need('rôle', (ROLE_IDS as readonly string[]).includes(r), r);
+      }
       for (const p of message.players) {
         need('id', PLAYER_ID.test(p.id), p.id);
         need('pseudo', NAME.test(p.name), p.name);
@@ -443,6 +483,88 @@ describe('aucune chaîne destinée au joueur', () => {
     ];
     for (const message of wrong) {
       expect(stringViolations(message, TEST_CODE), JSON.stringify(message)).not.toEqual([]);
+    }
+  });
+});
+
+// ── Rôles choisis par l'hôte, action de jour ──────────────────────────────────────
+
+const lobbyRoles = (log: readonly LoggedMessage[]): (readonly string[])[] =>
+  log.flatMap((l) => (l.message.type === 'lobby' && l.message.roles ? [l.message.roles] : []));
+
+describe('partie à rôles choisis (nouveaux arcanes) et action de jour', () => {
+  const SCRAMBLED = [...ROLES_6_NEW].reverse();
+  const SORTED = ROLE_IDS.filter((r) => ROLES_6_NEW.includes(r)).flatMap((r) =>
+    ROLES_6_NEW.filter((x) => x === r),
+  );
+
+  async function chosen(seed: number): Promise<Rig> {
+    const rig = await Rig.withPlayers(6, { seed });
+    await setRoles(rig.host0, SCRAMBLED);
+    await rig.host0.send({ type: 'start' });
+    return rig;
+  }
+
+  it('lobby.roles est annoncée dans l’ordre du registre, sans fuite, et ne dit rien de l’affectation', async () => {
+    const dealt = new Set<string>();
+    for (const seed of [1, 2, 3, 4]) {
+      const rig = await chosen(seed);
+      const announced = lobbyRoles(rig.allMessages);
+      expect(announced.length).toBeGreaterThan(0);
+      for (const roles of announced) expect(roles).toEqual(SORTED);
+      dealt.add(rig.game.players.map((p) => p.role).join());
+      for (const entry of rig.allMessages) {
+        const id = playerOf(rig, entry);
+        expect(roleLeaks(entry, id), `${entry.message.type} -> ${id}`).toEqual([]);
+        expect(stringViolations(entry.message, TEST_CODE), entry.message.type).toEqual([]);
+      }
+    }
+    // Même annonce, affectations différentes : l'ordre de la liste n'en déduit rien.
+    expect(dealt.size).toBeGreaterThan(1);
+  });
+
+  it('l’ordre de saisie et l’ordre des membres ne changent pas l’annonce', async () => {
+    const a = await Rig.withPlayers(6, { seed: 5 });
+    await setRoles(a.host0, ROLES_6_NEW);
+    const b = await Rig.withPlayers(6, { seed: 9 });
+    await setRoles(b.host0, SCRAMBLED);
+    expect(lobbyRoles(a.allMessages).at(-1)).toEqual(SORTED);
+    expect(lobbyRoles(b.allMessages).at(-1)).toEqual(SORTED);
+  });
+
+  it('l’action de jour de La Tempérance ne produit que le state de l’acteur, sans rôle caché', async () => {
+    const rig = await chosen(3);
+    await untilDay(rig);
+    const tem = rig.game.players.find((p) => p.role === 'TEMPERANCE') as Player;
+    const actor = rig.clients.find((c) => c.playerId === tem.id);
+    expect(actor).toBeDefined();
+    const mark = rig.allMessages.length;
+    await actor?.send({ type: 'action', action: { kind: 'day', targets: [], options: ['annul'] } });
+    expect(actor?.errors).toEqual([]);
+    expect(
+      (rig.game.players.find((p) => p.id === tem.id)?.roleState as Record<string, unknown>)[
+        'annulRound'
+      ],
+    ).toBe(rig.game.round);
+    const fresh = rig.allMessages.slice(mark);
+    for (const entry of fresh) {
+      expect(entry.message.type).toBe('state');
+      expect(playerOf(rig, entry)).toBe(tem.id);
+    }
+    // Rejeu : une seconde déclaration identique ne fait fuir rien non plus.
+    await actor?.send({ type: 'action', action: { kind: 'day', targets: [], options: ['annul'] } });
+    for (const entry of rig.allMessages) {
+      expect(roleLeaks(entry, playerOf(rig, entry))).toEqual([]);
+      if (entry.message.type === 'state') {
+        expect(entry.message.view).toEqual(viewFor(gameOf(entry), playerOf(rig, entry)));
+      }
+    }
+    // Aucun autre joueur n'a reçu de rôle caché : chaque vue ne montre que son propre rôle
+    // et celui de L'Empereur (révélé publiquement dès le départ).
+    for (const c of rig.clients) {
+      const shown = c.view?.players.filter((p) => p.role !== null && p.id !== c.playerId) ?? [];
+      const hidden = shown.filter((p) => rig.game.players.find((q) => q.id === p.id)?.alive);
+      expect(hidden.every((p) => p.role === 'EMPEROR')).toBe(true);
     }
   });
 });

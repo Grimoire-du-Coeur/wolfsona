@@ -6,8 +6,13 @@ export class FakeStorage {
   alarm: number | null = null;
   writes = 0;
   alarmWrites = 0;
+  /** Nombre de prochains `setAlarm` qui échouent (`Infinity` : en panne jusqu'à remise à 0). */
+  failSetAlarm = 0;
+  /** `get` en panne tant que vrai. */
+  failGet = false;
 
   get(key: string): Promise<unknown> {
+    if (this.failGet) return Promise.reject(new Error('lecture en panne'));
     return Promise.resolve(this.data.get(key));
   }
   put(key: string, value: unknown): Promise<void> {
@@ -23,6 +28,10 @@ export class FakeStorage {
     return Promise.resolve(this.alarm);
   }
   setAlarm(at: number): Promise<void> {
+    if (this.failSetAlarm > 0) {
+      this.failSetAlarm--;
+      return Promise.reject(new Error('setAlarm en panne'));
+    }
     this.alarmWrites++;
     this.alarm = at;
     return Promise.resolve();
@@ -65,6 +74,8 @@ export class FakeState {
   /** Promesses de `blockConcurrencyWhile` : un test les attend avant d'agir. */
   readonly blocked: Promise<unknown>[] = [];
   autoResponse: { request: string; response: string } | null = null;
+  /** Nombre d'appels à `setWebSocketAutoResponse`. */
+  autoResponseCalls = 0;
 
   /** `storage` et `sockets` partagés entre deux instances simulent une hibernation. */
   constructor(storage = new FakeStorage(), sockets: FakeSocket[] = []) {
@@ -84,7 +95,11 @@ export class FakeState {
     return promise;
   }
   setWebSocketAutoResponse(pair: { request: string; response: string }): void {
+    this.autoResponseCalls++;
     this.autoResponse = pair;
+  }
+  getWebSocketAutoResponse(): { request: string; response: string } | null {
+    return this.autoResponse;
   }
   async ready(): Promise<void> {
     await Promise.all(this.blocked);

@@ -2,7 +2,7 @@
 // dont une déconnexion et une reprise en plein vote du jour 1. Rien n'est lu dans l'état interne
 // du salon : tout passe par ce que les bots reçoivent.
 import { afterEach, describe, expect, it } from 'vitest';
-import { ROLES, type PlayerView, type RoleId } from '@wolfsona/shared';
+import { ROLES, ROLE_IDS, type PlayerView, type RoleId } from '@wolfsona/shared';
 import { DEFAULT_ROOM_CONFIG, createHmacSigner, type ServerConfig } from '../core/index.js';
 import { seededRng } from '../core/testing/seeded-rng.js';
 import type { ChatMessage, ServerMessage } from '../protocol/index.js';
@@ -25,6 +25,7 @@ const config: ServerConfig = {
   allowWildcardOrigin: false,
   sessionSecret: SECRET,
   nodeEnv: 'test',
+  trustProxy: false,
   room: DEFAULT_ROOM_CONFIG,
 };
 
@@ -241,6 +242,18 @@ describe('partie complète à 7 bots', () => {
     );
     expect(leaks).toEqual([]);
 
+    // Salon : composition par défaut (roles null), bornes de la configuration ; camps révélés en fin.
+    for (const bot of bots) {
+      const lobbies = bot.messages.filter((m) => m.type === 'lobby');
+      expect(lobbies.length).toBeGreaterThan(0);
+      for (const l of lobbies) {
+        expect(l.roles).toBeNull();
+        expect(l.minPlayers).toBe(6);
+        expect(l.maxPlayers).toBe(12);
+      }
+      expect(bot.view?.players.every((p) => p.camp !== null)).toBe(true);
+    }
+
     // Aucune échéance n'est tombée : aucun trou d'une étape entière entre deux états.
     for (const bot of bots) {
       const nows = states(bot).map((s) => s.now);
@@ -253,5 +266,97 @@ describe('partie complète à 7 bots', () => {
     process.stdout.write(
       `[e2e] vainqueur=${String(winner)} manches=${String(bots[0]?.view?.round)} durée=${String(Math.round(duration))} ms\n`,
     );
+  }, 15_000);
+
+  it("joue une composition choisie par l'hôte (setRoles)", async () => {
+    const logged: string[] = [];
+    server = createServer({
+      config,
+      signer: createHmacSigner(SECRET),
+      rng: seededRng(2025),
+      heartbeatMs: 1000,
+      roomConfig: {
+        ...DEFAULT_ROOM_CONFIG,
+        nightStepMs: STEP_MS,
+        dayMs: STEP_MS,
+        deathActionMs: STEP_MS,
+      },
+      log: (message) => logged.push(message),
+    });
+    const { port } = await server.listen(0);
+    const url = `http://127.0.0.1:${String(port)}`;
+    const code = await createRoom(url, ORIGIN);
+
+    for (let i = 0; i < 8; i++) {
+      bots.push(
+        new Bot({
+          url,
+          code,
+          name: `Bot ${String(i + 1)}`,
+          origin: ORIGIN,
+          seed: 1,
+          index: i,
+          lang: 'fr',
+          thinkMs: 0,
+          chat: true,
+          strict: true,
+        }),
+      );
+    }
+    for (const bot of bots) await bot.join();
+
+    const chosen: RoleId[] = [
+      'TEMPERANCE',
+      'STAR',
+      'MOON',
+      'FORTUNE',
+      'JUDGEMENT',
+      'MOON',
+      'PRIESTESS',
+      'DEATH',
+    ];
+    const sorted = [...chosen].sort((a, b) => ROLE_IDS.indexOf(a) - ROLE_IDS.indexOf(b));
+    const host = bots[0];
+    if (host === undefined) throw new Error('hôte absent');
+    host.setRoles(chosen);
+    await Promise.all(
+      bots.map((bot) =>
+        bot.waitFor((b) => {
+          const lobbies = b.messages.filter((m) => m.type === 'lobby');
+          const last = lobbies[lobbies.length - 1];
+          return (
+            last?.type === 'lobby' &&
+            last.roles !== null &&
+            JSON.stringify(last.roles) === JSON.stringify(sorted)
+          );
+        }, 5000),
+      ),
+    );
+    host.start();
+    await Promise.all(bots.map((b) => b.waitFor((x) => x.ended, 12000)));
+
+    const winners = bots.map((b) => b.view?.winner ?? null);
+    const winner = winners[0];
+    expect(new Set(winners).size).toBe(1);
+    expect(['village', 'wolves', 'lovers', 'hangedMan', 'devil', 'none']).toContain(winner);
+    const dealt = bots.map((b) => b.view?.you.role ?? null);
+    expect([...dealt].sort()).toEqual([...chosen].sort());
+    for (const bot of bots) expect(bot.errors).toEqual([]);
+
+    const leaks = findLeaks(
+      bots.map((b) => ({
+        playerId: b.playerId ?? '',
+        token: b.token ?? '',
+        role: b.view?.you.role ?? null,
+        frames: b.frames,
+      })),
+      { knowsAllies: (role) => ROLES[role].knowsAllies },
+    );
+    expect(leaks).toEqual([]);
+    expect(logged).toEqual([]);
+    const lifted = bots.some((b) =>
+      states(b).some((s) => s.view.events.some((e) => e.kind === 'sentenceLifted')),
+    );
+    expect(lifted).toBe(true);
   }, 15_000);
 });

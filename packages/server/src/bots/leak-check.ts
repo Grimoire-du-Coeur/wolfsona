@@ -4,6 +4,11 @@ import type { RoleId } from '@wolfsona/shared';
  * Vérificateur de fuite d'information : il rejoue les trames brutes reçues par chaque bot et
  * signale tout ce qu'un joueur n'aurait pas dû savoir. La vérité sur les rôles vient des bots
  * eux-mêmes (leur `you.role`), jamais du serveur.
+ *
+ * Règles alignées sur la vue du moteur (`viewFor`) : un rôle n'est montré que si le joueur est
+ * soi-même, mort, lié, allié, ou si un événement `roleRevealed`/`death` reçu l'a révélé ; l'allégeance
+ * (`camp`) n'est connue que de son propriétaire avant la fin de partie ; les événements privés
+ * (inspection, fortune, composition, verdict...) ne vont qu'au rôle concerné.
  */
 
 export interface BotTrace {
@@ -51,6 +56,8 @@ export function findLeaks(bots: readonly BotTrace[], opts: LeakCheckOptions = {}
     const wolf = myRole !== null && knowsAllies(myRole);
     const partners = new Set<string>();
     const seenEvents = new Set<string>();
+    // Joueurs dont un `roleRevealed` ou un `death` reçu a rendu le rôle public pour ce bot.
+    const revealed = new Set<string>();
     let alive = true;
     bondsSeen.set(bot.playerId, partners);
 
@@ -118,8 +125,13 @@ export function findLeaks(bots: readonly BotTrace[], opts: LeakCheckOptions = {}
 
         for (const raw of list(view['players'])) {
           const p = rec(raw);
-          if (p === null || typeof p['id'] !== 'string' || p['role'] === null) continue;
+          if (p === null || typeof p['id'] !== 'string') continue;
           const id = p['id'];
+          const camp = p['camp'];
+          if (camp !== null && camp !== undefined && id !== bot.playerId && !ended) {
+            report(i, `allégeance (camp) de ${id} révélée avant la fin de partie`);
+          }
+          if (p['role'] === null || p['role'] === undefined) continue;
           const shown = p['role'] as RoleId;
           const real = truth.get(id);
           if (real !== undefined && real !== shown) {
@@ -130,6 +142,7 @@ export function findLeaks(bots: readonly BotTrace[], opts: LeakCheckOptions = {}
             p['alive'] === false ||
             ended ||
             partners.has(id) ||
+            revealed.has(id) ||
             (wolf && shown === myRole);
           if (!admitted) {
             report(i, `rôle de ${id} (${shown}) révélé alors qu'il est vivant et inconnu`);
@@ -153,8 +166,29 @@ export function findLeaks(bots: readonly BotTrace[], opts: LeakCheckOptions = {}
         const kind = e['kind'];
         switch (kind) {
           case 'inspection':
-            if (myRole !== 'PRIESTESS') report(i, 'événement inspection chez un non-Prêtresse');
+            if (myRole !== 'PRIESTESS' && myRole !== 'FORTUNE') {
+              report(i, 'événement inspection chez un non-Prêtresse et non-Fortune');
+            }
             break;
+          case 'fortune':
+            if (myRole !== 'FORTUNE') report(i, 'événement fortune chez un non-Fortune');
+            break;
+          case 'composition':
+            if (myRole !== 'WORLD') report(i, 'événement composition chez un non-Monde (WORLD)');
+            break;
+          case 'verdict':
+            if (myRole !== 'JUSTICE') report(i, 'événement verdict chez un non-Justice');
+            break;
+          case 'roleRevealed': {
+            const who = e['player'];
+            if (typeof who !== 'string') break;
+            revealed.add(who);
+            const real = truth.get(who);
+            if (real !== undefined && e['role'] !== real) {
+              report(i, `roleRevealed annonce un rôle faux pour ${who} : ${String(e['role'])}`);
+            }
+            break;
+          }
           case 'linked':
             if (myRole !== 'LOVERS') report(i, 'événement linked chez un non-Cupidon (LOVERS)');
             break;
@@ -180,6 +214,7 @@ export function findLeaks(bots: readonly BotTrace[], opts: LeakCheckOptions = {}
           }
           case 'death': {
             const dead = e['player'];
+            if (typeof dead === 'string') revealed.add(dead);
             const real = typeof dead === 'string' ? truth.get(dead) : undefined;
             if (real !== undefined && e['role'] !== real) {
               report(i, `death annonce un rôle faux pour ${String(dead)} : ${String(e['role'])}`);

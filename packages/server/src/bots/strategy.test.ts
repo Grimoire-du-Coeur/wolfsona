@@ -3,6 +3,8 @@ import {
   apply,
   createGame,
   createGameWithRoles,
+  ROLE_IDS,
+  ROLES,
   viewFor,
   type Action,
   type GameState,
@@ -12,7 +14,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { seededRng } from '../core/testing/seeded-rng.js';
 import type { ClientAction } from '../protocol/index.js';
-import { decide, turnKey } from './strategy.js';
+import { dayPower, decide, turnKey } from './strategy.js';
 
 /** Convertit l'action du protocole en action du moteur (comme le fait le salon). */
 function toEngine(playerId: string, action: ClientAction): Action {
@@ -21,6 +23,10 @@ function toEngine(playerId: string, action: ClientAction): Action {
       return action.options === undefined
         ? { type: 'night', playerId, targets: action.targets }
         : { type: 'night', playerId, targets: action.targets, options: action.options };
+    case 'day':
+      return action.options === undefined
+        ? { type: 'day', playerId, targets: action.targets }
+        : { type: 'day', playerId, targets: action.targets, options: action.options };
     case 'vote':
       return { type: 'vote', playerId, target: action.target };
     case 'deathAction':
@@ -66,6 +72,69 @@ function playUntil(state: GameState, stop: (s: GameState) => boolean, seed: numb
     if (!moved) current = step(current, { type: 'timeout' });
   }
   return current;
+}
+
+const PASSIVE: RoleId[] = [
+  'EMPEROR',
+  'CHARIOT',
+  'JUSTICE',
+  'STRENGTH',
+  'HANGED_MAN',
+  'TEMPERANCE',
+  'STAR',
+  'WORLD',
+  'FOOL',
+  'TOWER',
+];
+
+const ROLES_A: RoleId[] = [
+  'MOON',
+  'MOON',
+  'MAGICIAN',
+  'PRIESTESS',
+  'EMPRESS',
+  'EMPEROR',
+  'HIEROPHANT',
+  'LOVERS',
+  'CHARIOT',
+  'JUSTICE',
+  'HERMIT',
+  'FORTUNE',
+];
+const ROLES_B: RoleId[] = [
+  'MOON',
+  'MOON',
+  'STRENGTH',
+  'HANGED_MAN',
+  'DEATH',
+  'TEMPERANCE',
+  'DEVIL',
+  'TOWER',
+  'STAR',
+  'SUN',
+  'JUDGEMENT',
+  'WORLD',
+];
+
+/** Vue de nuit où `id` doit jouer, avec un roleState surchargé. */
+function nightView(
+  roles: readonly RoleId[],
+  id: string,
+  roleState: Record<string, unknown> = {},
+): PlayerView {
+  const base = viewOf(start(roles), id);
+  return {
+    ...base,
+    phase: 'night',
+    yourTurn: true,
+    you: { ...base.you, roleState: { ...base.you.roleState, ...roleState } },
+  };
+}
+
+function nightTargets(view: PlayerView, seed: number): readonly string[] {
+  const action = decide(view, seed, 0);
+  if (action?.kind !== 'night') throw new Error('attendu : night');
+  return action.targets;
 }
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i * 7919 + 3);
@@ -196,6 +265,145 @@ describe('decide, la nuit', () => {
       expect(decide({ ...viewOf(state, id), yourTurn: true }, 1, 0)).toBeNull();
     }
   });
+
+  it('rôles sans étape de nuit : rien la nuit', () => {
+    const base = { ...viewOf(state, 'p0'), yourTurn: true };
+    for (const role of PASSIVE) {
+      expect(decide({ ...base, you: { ...base.you, role } }, 1, 0), role).toBeNull();
+    }
+  });
+});
+
+describe('decide, les 15 arcanes de l extension', () => {
+  it('EMPRESS et MAGICIAN : un vivant (soi possible), jamais le précédent', () => {
+    for (const [id, key] of [
+      ['p4', 'lastProtected'],
+      ['p2', 'lastVeiled'],
+    ] as const) {
+      let self = false;
+      for (const seed of SEEDS) {
+        const targets = nightTargets(nightView(ROLES_A, id, { [key]: 'p0' }), seed);
+        expect(targets).toHaveLength(1);
+        expect(targets[0]).not.toBe('p0');
+        self ||= targets[0] === id;
+      }
+      expect(self).toBe(true);
+    }
+  });
+
+  it('SUN : un autre vivant, jamais le dernier éclairé', () => {
+    for (const seed of SEEDS) {
+      const targets = nightTargets(nightView(ROLES_B, 'p9', { lit: 'p3' }), seed);
+      expect(targets).toHaveLength(1);
+      expect(targets[0]).not.toBe('p9');
+      expect(targets[0]).not.toBe('p3');
+    }
+  });
+
+  it('FORTUNE et DEVIL : au plus un autre vivant', () => {
+    for (const [roles, id] of [
+      [ROLES_A, 'p11'],
+      [ROLES_B, 'p6'],
+    ] as const) {
+      for (const seed of SEEDS) {
+        const targets = nightTargets(nightView(roles, id), seed);
+        expect(targets.length).toBeLessThanOrEqual(1);
+        expect(targets).not.toContain(id);
+      }
+    }
+  });
+
+  it('HIEROPHANT : cible parfois, jamais une fois la conversion utilisée', () => {
+    let aimed = false;
+    for (const seed of SEEDS) {
+      const targets = nightTargets(nightView(ROLES_A, 'p6'), seed);
+      expect(targets).not.toContain('p6');
+      aimed ||= targets.length === 1;
+      expect(nightTargets(nightView(ROLES_A, 'p6', { conversionUsed: true }), seed)).toEqual([]);
+    }
+    expect(aimed).toBe(true);
+  });
+
+  it('JUDGEMENT : seulement un mort autre que soi, rien si personne ou pouvoir épuisé', () => {
+    const base = nightView(ROLES_B, 'p10');
+    const withDead = (dead: readonly string[]): PlayerView => ({
+      ...base,
+      players: base.players.map((p) => (dead.includes(p.id) ? { ...p, alive: false } : p)),
+    });
+    let aimed = false;
+    for (const seed of SEEDS) {
+      const targets = nightTargets(withDead(['p3', 'p4', 'p10']), seed);
+      expect(targets.length).toBeLessThanOrEqual(1);
+      for (const t of targets) expect(['p3', 'p4']).toContain(t);
+      aimed ||= targets.length === 1;
+      expect(nightTargets(base, seed)).toEqual([]);
+      const spent = { ...withDead(['p3']), you: { ...base.you, roleState: { revivalUsed: true } } };
+      expect(nightTargets(spent, seed)).toEqual([]);
+    }
+    expect(aimed).toBe(true);
+  });
+
+  it('STAR en deathTriggers : un autre vivant ou personne', () => {
+    const base = nightView(ROLES_B, 'p8');
+    const trig: PlayerView = {
+      ...base,
+      phase: 'deathTriggers',
+      pendingDeathAction: 'p8',
+      you: { ...base.you, alive: false },
+      players: base.players.map((p) => (p.id === 'p8' ? { ...p, alive: false } : p)),
+    };
+    for (const seed of SEEDS) {
+      const action = decide(trig, seed, 0);
+      if (action?.kind !== 'deathAction') throw new Error('attendu : deathAction');
+      expect(action.targets.length).toBeLessThanOrEqual(1);
+      expect(action.targets).not.toContain('p8');
+    }
+  });
+
+  it('garde : tout rôle avec une étape de nuit obtient une action', () => {
+    const base = nightView(ROLES_A, 'p0');
+    for (const role of ROLE_IDS) {
+      if (ROLES[role].nightPriority === undefined) continue;
+      const view = { ...base, you: { ...base.you, role } };
+      expect(decide(view, 1, 0), role).not.toBeNull();
+    }
+  });
+});
+
+describe('dayPower', () => {
+  const dayView = (roleState: Record<string, unknown> = {}): PlayerView => ({
+    ...nightView(ROLES_B, 'p5', roleState),
+    phase: 'day',
+  });
+  const annul = { kind: 'day', targets: [], options: ['annul'] };
+
+  it('null hors Tempérance, hors du jour, ou pouvoir épuisé / déjà déclaré', () => {
+    const base = dayView();
+    for (const seed of SEEDS) {
+      expect(dayPower({ ...nightView(ROLES_B, 'p3'), phase: 'day' }, seed, 0)).toBeNull();
+      expect(dayPower({ ...base, phase: 'night' }, seed, 0)).toBeNull();
+      expect(dayPower({ ...base, yourTurn: false }, seed, 0)).toBeNull();
+      expect(dayPower(dayView({ annulUsed: true }), seed, 0)).toBeNull();
+      expect(dayPower(dayView({ annulRound: base.round }), seed, 0)).toBeNull();
+    }
+  });
+
+  it('déclare annul pour certaines graines seulement, de façon déterministe', () => {
+    const results = SEEDS.map((seed) => dayPower(dayView(), seed, 2));
+    expect(results.filter((a) => a !== null).length).toBeGreaterThan(0);
+    expect(results.filter((a) => a === null).length).toBeGreaterThan(0);
+    for (const a of results) if (a !== null) expect(a).toEqual(annul);
+    expect(SEEDS.map((seed) => dayPower(dayView(), seed, 2))).toEqual(results);
+  });
+
+  it('ne modifie pas la décision de vote', () => {
+    const view = dayView();
+    for (const seed of SEEDS) {
+      const before = decide(view, seed, 2);
+      dayPower(view, seed, 2);
+      expect(decide(view, seed, 2)).toEqual(before);
+    }
+  });
 });
 
 describe('decide, le jour et la mort', () => {
@@ -303,6 +511,45 @@ describe('validité face au moteur réel', () => {
             break;
           }
           if (!moved) state = step(state, { type: 'timeout' });
+        }
+        expect(state.phase.kind).toBe('ended');
+      }
+    });
+  }
+
+  for (const [name, roles] of [
+    ['A', ROLES_A],
+    ['B', ROLES_B],
+  ] as const) {
+    it(`parties complètes avec la liste ${name} : aucune action refusée, sans timeout de nuit`, () => {
+      const ids = roles.map((_, i) => `p${String(i)}`);
+      for (const seed of SEEDS) {
+        let state = start(roles);
+        const done = new Set<string>();
+        for (let i = 0; i < 5000 && state.phase.kind !== 'ended'; i++) {
+          let moved = false;
+          for (const [index, id] of ids.entries()) {
+            const view = viewOf(state, id);
+            const mark = `${id}|${String(turnKey(view))}|${view.you.role}`;
+            const power = done.has(`${mark}|day`) ? null : dayPower(view, seed, index);
+            if (power !== null) {
+              done.add(`${mark}|day`);
+              state = step(state, toEngine(id, power));
+              moved = true;
+              break;
+            }
+            const action = done.has(mark) ? null : decide(view, seed, index);
+            if (action === null) continue;
+            done.add(mark);
+            state = step(state, toEngine(id, action));
+            moved = true;
+            break;
+          }
+          if (!moved) {
+            // Un timeout n'est toléré qu'en dehors des étapes de nuit.
+            expect(state.phase.kind, `timeout de nuit, graine ${String(seed)}`).not.toBe('night');
+            state = step(state, { type: 'timeout' });
+          }
         }
         expect(state.phase.kind).toBe('ended');
       }

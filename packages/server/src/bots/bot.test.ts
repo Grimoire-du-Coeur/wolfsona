@@ -16,6 +16,7 @@ const config: ServerConfig = {
   sessionSecret: SECRET,
   nodeEnv: 'test',
   room: DEFAULT_ROOM_CONFIG,
+  trustProxy: false,
 };
 
 describe('Bot', () => {
@@ -100,6 +101,17 @@ describe('Bot', () => {
     const twin = make(code, 5, { name: 'Bot 1' });
     await expect(twin.join()).rejects.toMatchObject({ code: 'NAME_TAKEN' });
     expect(twin.errors[0]).toMatchObject({ type: 'error', code: 'NAME_TAKEN' });
+  });
+
+  it('strict : setRoles par un non-hôte enregistre NOT_HOST', async () => {
+    const code = await createRoom(url, ORIGIN);
+    const host = make(code, 0);
+    const guest = make(code, 1);
+    await host.join();
+    await guest.join();
+    guest.setRoles(null);
+    await guest.waitFor((bot) => bot.errors.length > 0, 2000);
+    expect(guest.errors[0]).toMatchObject({ type: 'error', code: 'NOT_HOST' });
   });
 
   it('non strict : salon inconnu, arrêt propre', async () => {

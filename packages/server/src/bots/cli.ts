@@ -6,6 +6,8 @@
 // tous les bots arrêtés ou déconnectés (salon fermé, expiré, serveur coupé), sortie 0.
 // Arguments invalides ou erreur inattendue : message court sur stderr, sortie 1.
 
+import type { Winner } from '@wolfsona/shared';
+
 import { parseArgs, PRODUCTION_WARNING, USAGE } from './args.js';
 import { Bot, BotError } from './bot.js';
 import { getRoom } from './http.js';
@@ -18,10 +20,12 @@ const FOREVER_MS = 2 ** 31 - 1;
 const JOIN_STOP_CODES: ReadonlySet<string> = new Set(['ROOM_FULL', 'GAME_ALREADY_STARTED']);
 
 /** Libellés français des vainqueurs (`Winner` de @wolfsona/shared). */
-const WINNER_LABELS: Readonly<Record<string, string>> = {
+const WINNER_LABELS: Readonly<Record<Winner, string>> = {
   village: 'le village',
   wolves: 'les loups',
   lovers: 'les amoureux',
+  hangedMan: 'le Pendu',
+  devil: 'le Diable',
   none: 'personne (tous morts)',
 };
 
@@ -105,7 +109,7 @@ async function main(): Promise<void> {
       if (!isGameOverLogged()) {
         state.gameOverLogged = true;
         const winner = bot.view?.winner ?? null;
-        const label = winner === null ? 'inconnu' : (WINNER_LABELS[winner] ?? winner);
+        const label = winner === null ? 'inconnu' : WINNER_LABELS[winner];
         log(`Partie terminée, vainqueur : ${label}. Les bots restent là pour un « rejouer ».`);
       }
       await waitUntil(bot, (b) => isDone(b) || !b.ended);

@@ -79,6 +79,8 @@ npm run check   # format + lint + types + tests
 Pour essayer le site seul, **sur un serveur local uniquement**, des bots rejoignent un salon
 existant (créé et lancé par un humain). Pas de bots dans les vraies parties : la commande refuse
 tout serveur qui n'est pas local, sans option pour passer outre.
+Les bots jouent celui des 22 arcanes qui leur est distribué quand l'hôte choisit la composition ;
+ils ne créent jamais le salon, ne choisissent pas les rôles et ne lancent pas la partie.
 
 ```bash
 npm run bots --workspace @wolfsona/server -- --url http://localhost:3000 --code ABCDE --count 4

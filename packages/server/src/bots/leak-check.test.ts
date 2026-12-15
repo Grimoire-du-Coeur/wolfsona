@@ -23,6 +23,10 @@ interface StateOpts {
   readonly deadline?: number | null;
   readonly events?: readonly unknown[];
   readonly forceRole?: Record<string, RoleId>;
+  /** Allégeances exposées dans `players[].camp` (absent = champ omis). */
+  readonly camps?: Record<string, string | null>;
+  /** Rôles montrés même si le joueur est vivant (sans passer par `reveal`). */
+  readonly showAlive?: readonly string[];
 }
 
 function state(viewer: string, o: StateOpts = {}): string {
@@ -34,7 +38,8 @@ function state(viewer: string, o: StateOpts = {}): string {
       id === viewer || dead.includes(id) || reveal.includes(id) || phase === 'ended'
         ? (o.forceRole?.[id] ?? ROLE_OF[id])
         : null;
-    return { id, alive: !dead.includes(id), role: shown ?? null };
+    const base = { id, alive: !dead.includes(id), role: shown ?? null };
+    return o.camps !== undefined && id in o.camps ? { ...base, camp: o.camps[id] } : base;
   });
   return JSON.stringify({
     type: 'state',
@@ -163,6 +168,60 @@ describe('findLeaks', () => {
     const e = { kind: 'inspection', target: 'm1', camp: 'wolves' };
     expect(findLeaks(withFrame('f2', state('f2', { events: [e] })))).toHaveLength(1);
     expect(findLeaks(withFrame('pr', state('pr', { events: [e] })))).toEqual([]);
+  });
+
+  it('admet inspection chez la Fortune, la signale chez un Fou', () => {
+    const e = { kind: 'inspection', target: 'm1', camp: 'wolves' };
+    expect(findLeaks(withFrame('f1', state('f1', { events: [e] })))).toHaveLength(1);
+    const asFortune: BotTrace = {
+      playerId: 'pr',
+      token: tokenOf('pr'),
+      role: 'FORTUNE',
+      frames: [state('pr', { events: [e] }).replace('"role":"PRIESTESS"', '"role":"FORTUNE"')],
+    };
+    const r = findLeaks([asFortune]).filter((l) => /inspection/.test(l));
+    expect(r).toEqual([]);
+  });
+
+  it("signale le camp d'un autre avant la fin, pas le sien ni en fin de partie", () => {
+    const r = findLeaks(withFrame('f2', state('f2', { camps: { m1: 'wolves' } })));
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatch(/allégeance.*m1/);
+    expect(findLeaks(withFrame('f2', state('f2', { camps: { f2: 'village', m1: null } })))).toEqual(
+      [],
+    );
+    expect(
+      findLeaks(withFrame('f2', state('f2', { phase: 'ended', camps: { m1: 'wolves' } }))),
+    ).toEqual([]);
+  });
+
+  it("admet le rôle d'un vivant après roleRevealed, le signale sinon", () => {
+    const shown = state('f2', { reveal: ['m1'] });
+    expect(findLeaks(withFrame('f2', shown))).toHaveLength(1);
+    const revealedEv = { kind: 'roleRevealed', player: 'm1', role: 'MOON' };
+    const ok = withFrame('f2', shown, withFrame('f2', state('f2', { events: [revealedEv] })));
+    expect(findLeaks(ok)).toEqual([]);
+  });
+
+  it('signale un roleRevealed au rôle faux', () => {
+    const bad = { kind: 'roleRevealed', player: 'm1', role: 'FOOL' };
+    const r = findLeaks(withFrame('f2', state('f2', { events: [bad] })));
+    expect(r.some((l) => /roleRevealed annonce un rôle faux pour m1/.test(l))).toBe(true);
+  });
+
+  it('signale fortune, composition et verdict chez un mauvais destinataire', () => {
+    const fortune = { kind: 'fortune', power: 'MOON' };
+    const composition = { kind: 'composition', roles: ['MOON'] };
+    const verdict = { kind: 'verdict', target: 'm1' };
+    for (const [e, re] of [
+      [fortune, /fortune/],
+      [composition, /composition/],
+      [verdict, /verdict/],
+    ] as const) {
+      const r = findLeaks(withFrame('f2', state('f2', { events: [e] })));
+      expect(r).toHaveLength(1);
+      expect(r[0]).toMatch(re);
+    }
   });
 
   it('signale linked, glimpse et wolvesChoice chez un mauvais destinataire', () => {

@@ -24,6 +24,18 @@ export async function createRoom(baseUrl: string, origin: string): Promise<strin
     method: 'POST',
     headers: { Origin: origin },
   });
+  if (res.status === 403) {
+    throw new Error(
+      `Création du salon impossible : le serveur a répondu 403 (Origin « ${origin} » refusée : l'ajouter à CORS_ORIGINS du serveur).`,
+    );
+  }
+  if (res.status === 429) {
+    const retry = res.headers.get('Retry-After');
+    const delay = retry !== null && retry.trim() !== '' ? `; réessayer dans ${retry.trim()} s` : '';
+    throw new Error(
+      `Création du salon impossible : le serveur a répondu 429 (trop de créations${delay}).`,
+    );
+  }
   if (!res.ok) {
     throw new Error(`Création du salon impossible : le serveur a répondu ${String(res.status)}.`);
   }

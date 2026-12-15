@@ -14,6 +14,7 @@ const config: ServerConfig = {
   sessionSecret: SECRET,
   nodeEnv: 'test',
   room: DEFAULT_ROOM_CONFIG,
+  trustProxy: false,
 };
 
 describe('conversions d URL', () => {
@@ -80,9 +81,36 @@ describe('createRoom et getRoom contre un vrai serveur', () => {
     await expect(getRoom(`${base}/x/y`, 'ABCDE', ORIGIN)).resolves.toEqual({ exists: false });
   });
 
-  it('le HTTP ne filtre pas l Origin (seul l upgrade WebSocket le fait)', async () => {
-    const code = await createRoom(base, 'http://evil.example');
+  it('POST /rooms refuse une Origin non autorisée (403)', async () => {
+    const rejected = createRoom(base, 'http://evil.example');
+    await expect(rejected).rejects.toThrow(/403/);
+    await expect(rejected).rejects.toThrow(/CORS_ORIGINS/);
+    const res = await fetch(`${base}/rooms`, { method: 'POST' });
+    expect(res.status).toBe(403);
+  });
+
+  it('GET /rooms/:code reste public', async () => {
+    const code = await createRoom(base, ORIGIN);
     expect((await getRoom(base, code, 'http://evil.example')).exists).toBe(true);
+  });
+
+  it('la limite de création répond 429 avec un message clair', async () => {
+    const strict = createServer({
+      config,
+      signer: createHmacSigner(SECRET),
+      rng: seededRng(11),
+      heartbeatMs: 50,
+      log: () => undefined,
+      createLimit: { perIp: 1, global: 10, windowMs: 60_000 },
+    });
+    try {
+      const { port } = await strict.listen(0);
+      const url = `http://127.0.0.1:${String(port)}`;
+      await createRoom(url, ORIGIN);
+      await expect(createRoom(url, ORIGIN)).rejects.toThrow(/429.*60 s/);
+    } finally {
+      await strict.close();
+    }
   });
 
   it('une Origin refusée est rejetée à l upgrade WebSocket', async () => {
