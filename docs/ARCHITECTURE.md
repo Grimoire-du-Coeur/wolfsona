@@ -120,11 +120,11 @@ distribués (`createGameWithRoles`). Aucun nouveau code d'erreur n'est introduit
    l'hôte seul ; il envoie `{ type: 'setRoles', roles: [...RoleId] | null }`. Afficher `lobby.roles`,
    ou la composition par défaut calculée avec `COMPOSITIONS` / `compositionFor` de `shared` quand
    `roles` vaut `null`. Montrer l'écart entre le nombre de rôles et le nombre de connectés, et
-   désactiver « Lancer » tant que cet écart n'est pas nul. Pré-valider avec
-   `ROLES[...].maxCount`. Traduire `BAD_PLAYER_COUNT` et `INVALID_COMPOSITION` (codes déjà
+   désactiver « Lancer » tant que cet écart n'est pas nul. Griser + d'après
+   `ROLES[...].maxCount`, sans valider. Traduire `BAD_PLAYER_COUNT` et `INVALID_COMPOSITION` (codes déjà
    connus).
 2. **Pouvoir de jour.** Activer le bouton quand `view.phase === 'day'`, `view.you.alive`,
-   `HANDLERS[view.you.role].day !== undefined` et que `view.you.roleState` ne le dit pas dépensé
+   `dayPower(view) !== null` (table `ROLE_FORMS` du client, `HANDLERS` reste côté moteur) et que `view.you.roleState` ne le dit pas dépensé
    (Tempérance : `annulUsed`). Envoyer
    `{ type: 'action', action: { kind: 'day', targets: [], options: ['annul'] } }`. Traiter
    `ABILITY_SPENT`, `NOT_YOUR_TURN`, `PLAYER_DEAD` et `WRONG_PHASE`.
@@ -207,6 +207,14 @@ packages/client/src/
   du registre, pour les seuls rôles que la vue révèle), `soloWinner` (le porteur du rôle qui
   gagne seul), `nightRevivals` (les retours à la vie de l'aube, à côté de `nightDeaths`) et
   `isWolf` (membre du chat des loups : camp loups ET `knowsAllies`).
+- **Choix des rôles : store, module pur, sélecteurs, contrôleur.** Le store garde la composition
+  annoncée (`LobbyInfo.roles`, `RoleId[]` ou `null`) et le brouillon de l'hôte
+  (`ClientState.rolesDraft`, local, modifié par l'événement `draftSet`). `core/composition.ts`
+  est un module pur (`sortRoles`, `addRole`, `removeRole`, `defaultComposition`, `draftSeed`, `roleRows`, `campCounts`) ;
+  il lit le registre, il ne tranche aucune règle. Les sélecteurs `connectedCount`,
+  `announcedComposition`, `compositionGap`, `startBlock`, `hasUnsentDraft` et `canStart` (réécrit)
+  décident ce que l'interface montre. Le contrôleur expose `setRoles` (envoi explicite, `null` pour
+  la composition par défaut) et `editDraft` (modifie le brouillon sans rien envoyer).
 - **`parse.ts` suit le contrat de `shared`.** Le parseur reconnaît les **17 événements** de
   `GameEvent` et les **6 `Winner`** (`village`, `wolves`, `lovers`, `hangedMan`, `devil`,
   `none`, par une table exhaustive : un futur `Winner` ne compile pas tant qu'il n'y figure pas).
@@ -239,8 +247,8 @@ packages/client/src/
 - **Textes.** Toute chaîne vue par un joueur est dans `core/i18n/` en FR et en EN ; le type de
   `en.ts` est celui de `fr.ts`, donc une clé manquante ne compile pas. Les codes d'erreur du
   serveur y sont tous traduits (table exhaustive).
-- **Arcanes de l'extension.** Le client lit `lobby.roles` (mémorisé, pas affiché) et joue les 22
-  arcanes. Seul l'éditeur de rôles (`setRoles`) reste à venir, avec la PR #34.
+- **Arcanes de l'extension.** Le client affiche `lobby.roles` dans l'onglet « Arcanes » du salon,
+  où l'hôte compose la partie (`setRoles`), et joue les 22 arcanes.
 - **Illustrations sous licence.** Servies par un middleware en développement, copiées par le
   build s'il y en a ; sans elles, le repli typographique prend le relais
   ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)).

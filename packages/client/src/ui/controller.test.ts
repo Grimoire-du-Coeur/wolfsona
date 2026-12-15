@@ -254,6 +254,54 @@ describe('pouvoir de jour', () => {
   });
 });
 
+describe('composition', () => {
+  function connected() {
+    const t = setup({ search: '?code=ABCDE', stored: { [sessionKey('ABCDE')]: token } });
+    t.controller.start();
+    t.last().handlers.onOpen();
+    t.last().receive(welcome);
+    t.last().receive(lobby);
+    return t;
+  }
+  const state = (t: ReturnType<typeof connected>) => t.controller.getSnapshot().state;
+
+  it('setRoles émet {type, roles, ref} ; false hors connexion', () => {
+    const t = setup({ search: '?code=ABCDE', stored: { [sessionKey('ABCDE')]: token } });
+    expect(t.controller.setRoles(['FOOL'])).toBe(false);
+    t.controller.start();
+    expect(t.controller.setRoles(['FOOL'])).toBe(false);
+    t.last().handlers.onOpen();
+    expect(t.controller.setRoles(['FOOL', 'MOON'])).toBe(true);
+    expect(t.last().sent.at(-1)).toEqual({ type: 'setRoles', roles: ['FOOL', 'MOON'], ref: 'r1' });
+  });
+
+  it('setRoles(null) émis vide le brouillon ; un envoi non émis le garde', () => {
+    const t = connected();
+    t.controller.editDraft(['FOOL']);
+    expect(t.controller.setRoles(['FOOL'])).toBe(true);
+    expect(state(t).rolesDraft).toEqual(['FOOL']);
+    expect(t.controller.setRoles(null)).toBe(true);
+    expect(t.last().sent.at(-1)).toMatchObject({ type: 'setRoles', roles: null });
+    expect(state(t).rolesDraft).toBeNull();
+    t.last().handlers.onClose(1006);
+    t.controller.editDraft(['MOON']);
+    expect(t.controller.setRoles(null)).toBe(false);
+    expect(state(t).rolesDraft).toEqual(['MOON']);
+  });
+
+  it('editDraft modifie rolesDraft ; un refus serveur le laisse intact', () => {
+    const t = connected();
+    t.controller.editDraft(['FOOL', 'MOON']);
+    expect(state(t).rolesDraft).toEqual(['FOOL', 'MOON']);
+    t.controller.setRoles(['FOOL', 'MOON']);
+    t.last().receive({ type: 'error', code: 'BAD_PLAYER_COUNT', ref: 'r1' });
+    expect(state(t).lastError?.code).toBe('BAD_PLAYER_COUNT');
+    expect(state(t).rolesDraft).toEqual(['FOOL', 'MOON']);
+    t.controller.editDraft(null);
+    expect(state(t).rolesDraft).toBeNull();
+  });
+});
+
 describe('accusé de révélation', () => {
   it('est mémorisé pour le joueur de la salle, absent sans session', () => {
     const t = setup({ search: '?code=ABCDE', stored: { [sessionKey('ABCDE')]: token } });

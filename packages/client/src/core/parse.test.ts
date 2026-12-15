@@ -179,6 +179,7 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
     ['lobby sans roles', JSON.stringify({ ...lobby, roles: undefined })],
     ['lobby roles non tableau', JSON.stringify({ ...lobby, roles: 'FOOL' })],
     ['lobby roles inconnu', JSON.stringify({ ...lobby, roles: ['FOOL', 'DRAGON'] })],
+    ['lobby roles élément non texte', JSON.stringify({ ...lobby, roles: [3] })],
     ['lobby sans code', JSON.stringify({ ...lobby, code: 4 })],
     ['state sans now', JSON.stringify({ type: 'state', view, deadline: null })],
     ['state échéance invalide', JSON.stringify({ type: 'state', view, deadline: 'x', now: 1 })],

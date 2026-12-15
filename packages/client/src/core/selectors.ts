@@ -3,6 +3,7 @@
 import type { ChatChannel } from '@wolfsona/protocol';
 import { ROLES } from '@wolfsona/shared';
 import type { PlayerId, PlayerSummary, PlayerView, RoleId } from '@wolfsona/shared';
+import { defaultComposition, sortRoles } from './composition.js';
 import type { ClientState, LobbyInfo } from './store.js';
 
 /** Le pseudo d'un joueur, `null` s'il est absent du salon (à la charge de l'appelant). */
@@ -109,14 +110,6 @@ export function chatOf(state: ClientState, channel: ChatChannel) {
   return state.chat.filter((m) => m.channel === channel);
 }
 
-/** Bouton « Lancer » (C6) : hôte, salon d'attente, joueurs CONNECTÉS dans [min, max]. */
-export function canStart(state: ClientState): boolean {
-  const { lobby } = state;
-  if (lobby === null || lobby.status !== 'lobby' || !isHost(state)) return false;
-  const connected = lobby.players.filter((p) => p.connected).length;
-  return connected >= lobby.minPlayers && connected <= lobby.maxPlayers;
-}
-
 /** Joueurs connectés qui manquent pour atteindre le minimum (0 si atteint, hors salon ou sans salle). */
 export function missingPlayers(state: ClientState): number {
   const { lobby } = state;
@@ -136,4 +129,58 @@ export function connectionNotice(state: ClientState): ConnectionNotice | null {
 /** Envoi possible (action, vote, chat, lancement) : session identifiée et connexion établie. */
 export function canSend(state: ClientState): boolean {
   return state.session !== null && state.connection === 'connected';
+}
+
+/** Joueurs connectés du salon (0 sans salon). */
+export function connectedCount(state: ClientState): number {
+  return state.lobby?.players.filter((p) => p.connected).length ?? 0;
+}
+
+/** D'où vient la composition annoncée : choix de l'hôte, composition par défaut, ou rien. */
+export type CompositionSource = 'chosen' | 'default' | 'none';
+
+/** Composition affichée : choix de l'hôte, sinon défaut pour l'effectif connecté (6 à 12). */
+export function announcedComposition(state: ClientState): {
+  readonly source: CompositionSource;
+  readonly roles: readonly RoleId[];
+} {
+  const { lobby } = state;
+  if (lobby === null) return { source: 'none', roles: [] };
+  if (lobby.roles !== null) return { source: 'chosen', roles: lobby.roles };
+  const roles = defaultComposition(connectedCount(state));
+  return roles === null ? { source: 'none', roles: [] } : { source: 'default', roles };
+}
+
+/** Brouillon non nul et différent (une fois trié) de la composition affichée. */
+export function hasUnsentDraft(state: ClientState): boolean {
+  const { rolesDraft } = state;
+  if (rolesDraft === null) return false;
+  const shown = announcedComposition(state).roles;
+  const draft = sortRoles(rolesDraft);
+  return draft.length !== shown.length || draft.some((r, i) => r !== shown[i]);
+}
+
+/** Taille de la liste CHOISIE moins joueurs connectés ; `null` sans liste choisie. */
+export function compositionGap(state: ClientState): number | null {
+  const roles = state.lobby?.roles ?? null;
+  return roles === null ? null : roles.length - connectedCount(state);
+}
+
+export type StartBlock = 'notEnough' | 'tooMany' | 'rolesMismatch' | 'unsentDraft';
+
+/** Raison du blocage de « Lancer », dans l'ordre des refus du serveur ; `null` si aucune. */
+export function startBlock(state: ClientState): StartBlock | null {
+  const { lobby } = state;
+  if (lobby === null) return null;
+  const connected = connectedCount(state);
+  if (connected < lobby.minPlayers) return 'notEnough';
+  if (connected > lobby.maxPlayers) return 'tooMany';
+  const gap = compositionGap(state);
+  if (gap !== null && gap !== 0) return 'rolesMismatch';
+  return hasUnsentDraft(state) ? 'unsentDraft' : null;
+}
+
+/** Bouton « Lancer » (C6) : hôte, salon d'attente, aucun blocage de présentation. */
+export function canStart(state: ClientState): boolean {
+  return state.lobby?.status === 'lobby' && isHost(state) && startBlock(state) === null;
 }
