@@ -1,0 +1,24 @@
+/* game-log.css : Décompte des voix, aube et journal.
+   Importée après game.css. */
+.tally__note {
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+
+.tally__row,
+.tally__voters,
+.dawn__list li,
+.log__item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.log__item {
+  min-width: 0;
+}
+
+.log__scroll {
+  overflow-x: hidden;
+}

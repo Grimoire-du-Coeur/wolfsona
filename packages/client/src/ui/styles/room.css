@@ -196,3 +196,29 @@
     grid-column: 1;
   }
 }
+
+/* Fin de partie : phrase du vainqueur solitaire et ligne de camp de chaque joueur. */
+.end__solo {
+  font-weight: 700;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
+.end__meta {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.end__camp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.end__meta .end__state {
+  padding-bottom: var(--space-4);
+  overflow-wrap: anywhere;
+}

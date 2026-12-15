@@ -185,6 +185,38 @@ packages/client/src/
   et les ports du navigateur ; les composants lisent des sélecteurs (`core/selectors.ts`) et
   appellent des actions du contrôleur. Les formulaires d'action par rôle sont une table de
   données (`core/actionForms.ts`), pas une branche par arcane dans les composants.
+- **Formulaires d'action : une table, trois moments.** `ROLE_FORMS` (`core/actionForms.ts`) associe
+  à chacun des 22 rôles un `RoleForms` à trois entrées : `night`, `death` (La Tour, L'Étoile) et
+  `day` (Tempérance), chacune étant un `ActionForm` ou `null`. Un `ActionForm` est de la donnée :
+  nombre de cibles (`minTargets`, `maxTargets`), `options` (`peek`, `save`, `annul`), `allowSelf`,
+  `canPass`, `excludeSameRole` (Lune) et `pool` (`alive`, ou `dead` pour Le Jugement). Trois clés
+  de `roleState` relient le formulaire à ce que le joueur a déjà dépensé : `repeatKey` (la cible
+  de la veille, interdite : Impératrice, Bateleur, Soleil), `spentKey` (le ciblage est épuisé :
+  Pape, Jugement, poison de La Mort) et `optionSpentKeys` (chaque option a sa clé : `save` lit
+  `healUsed`, `annul` lit `annulUsed`). Six fonctions les lisent : `candidates` (les
+  candidats, d'après `pool`, `allowSelf` et `excludeSameRole`), `blockedTarget` (la cible
+  interdite), `isSpent` et `isOptionSpent` (pouvoir épuisé), `dayPower` (le pouvoir de jour du
+  rôle, s'il est vivant et qu'on est le jour) et `dayAction` (l'action `day` d'un formulaire sans
+  cible). Le vote a son propre formulaire, `VOTE_FORM`.
+  Aucune branche par arcane dans les composants : un nouveau rôle est une ligne de la table.
+- **Sélecteurs d'affichage.** `core/selectors.ts` et `core/gameView.ts` ne calculent aucune règle,
+  ils regroupent ce que la vue révèle : `publicRoles` (rôles rendus publics par `roleRevealed`
+  ou `death`), `playerRows` (une ligne par joueur : `relation`, `isPublic`, `camp`, `converted`,
+  `revived`), `powerStatus` (`ready`, `spent` ou `declared` d'après `roleState`), `ownCamp`
+  (l'allégeance de soi, donnée par la vue), `voteTally` (décompte pondéré d'après `voteWeight`
+  du registre, pour les seuls rôles que la vue révèle), `soloWinner` (le porteur du rôle qui
+  gagne seul), `nightRevivals` (les retours à la vie de l'aube, à côté de `nightDeaths`) et
+  `isWolf` (membre du chat des loups : camp loups ET `knowsAllies`).
+- **`parse.ts` suit le contrat de `shared`.** Le parseur reconnaît les **17 événements** de
+  `GameEvent` et les **6 `Winner`** (`village`, `wolves`, `lovers`, `hangedMan`, `devil`,
+  `none`, par une table exhaustive : un futur `Winner` ne compile pas tant qu'il n'y figure pas).
+  Un événement inconnu fait **refuser la vue entière** plutôt que de montrer un état que le
+  client ne comprend pas.
+- **La zone d'action est découpée en composants.** `ActionPanel` n'est plus que l'aiguilleur ;
+  il délègue à `Dawn` (récapitulatif de l'aube), `TargetForm` (nuit et pouvoir de mort),
+  `VoteForm`, `Tally` (décompte), `Hints` (alliés, attaques, choix des loups) et `DayPower`
+  (pouvoir de jour : envoie l'action `day` par `controller.submitDayPower`, sans toucher au choix
+  mémorisé du vote ; son état vient de `roleState`).
 - **Alias `@wolfsona/protocol` et `@wolfsona/shared`.** `vite.config.ts` les résout vers les
   **sources** (`packages/server/src/protocol/index.ts`, `packages/shared/src/index.ts`) : le
   client importe des types et des constantes sans construire le serveur ni `shared`. Le
@@ -207,21 +239,20 @@ packages/client/src/
 - **Textes.** Toute chaîne vue par un joueur est dans `core/i18n/` en FR et en EN ; le type de
   `en.ts` est celui de `fr.ts`, donc une clé manquante ne compile pas. Les codes d'erreur du
   serveur y sont tous traduits (table exhaustive).
-- **Arcanes de l'extension.** Le client lit `lobby.roles` (mémorisé, pas affiché), analyse tous les
-  événements des 22 arcanes et propose des formulaires à cible unique. L'éditeur de rôles
-  (`setRoles`), le pouvoir de jour de Tempérance, le formulaire du Jugement sur un joueur mort et
-  l'affichage des camps et des conversions viennent avec les PR #30 et #34.
+- **Arcanes de l'extension.** Le client lit `lobby.roles` (mémorisé, pas affiché) et joue les 22
+  arcanes. Seul l'éditeur de rôles (`setRoles`) reste à venir, avec la PR #34.
 - **Illustrations sous licence.** Servies par un middleware en développement, copiées par le
   build s'il y en a ; sans elles, le repli typographique prend le relais
   ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)).
 
 Les choix de présentation qui ressemblent à des règles (aube, révélation du rôle, candidats,
-canaux de chat) sont listés dans [ENGINE.md](ENGINE.md), section « Ce que le client ne décide pas ».
+canaux de chat, décompte pondéré, camp affiché, Tempérance) sont listés dans [ENGINE.md](ENGINE.md),
+section « Ce que le client ne décide pas ».
 
 ## Pourquoi les rôles sont des données
 
-Il reste **15 arcanes à ajouter**. Si chaque rôle était une branche dans le moteur, le moteur
-grossirait de quinze branches et chaque ajout risquerait de casser les précédents.
+Les **22 arcanes** sont dans le registre. Si chaque rôle était une branche dans le moteur, le
+moteur en grossirait de vingt-deux et chaque ajout risquerait de casser les précédents.
 
 Un rôle est donc un objet : son arcane, son camp, sa priorité nocturne, son effectif maximal.
 Le moteur lit le registre, trie par priorité, appelle le gestionnaire associé. Ajouter

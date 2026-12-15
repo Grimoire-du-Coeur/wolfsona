@@ -13,6 +13,7 @@ import type {
   Winner,
 } from '@wolfsona/shared';
 import type { ActionOption } from '../actionForms.js';
+import type { PowerStatus } from '../gameView.js';
 import type { StoragePort } from '../ports.js';
 import { playerName, type ConnectionNotice } from '../selectors.js';
 import type { ConnectionState, LobbyInfo } from '../store.js';
@@ -96,12 +97,12 @@ export const EVENT_KEYS: Readonly<Record<GameEvent['kind'], MessageKey>> = {
   bonded: 'event.bonded',
   glimpse: 'event.glimpse',
   wolvesChoice: 'event.wolvesChoice',
-  gameOver: 'event.gameOver',
   composition: 'event.composition',
   verdict: 'event.verdictJust',
   roleRevealed: 'event.roleRevealed',
   converted: 'event.converted',
   sentenceLifted: 'event.sentenceLifted',
+  gameOver: 'event.gameOver',
 };
 
 export const CAUSE_KEYS: Readonly<Record<DeathCause, MessageKey>> = {
@@ -115,9 +116,9 @@ export const WINNER_KEYS: Readonly<Record<Winner, MessageKey>> = {
   village: 'winner.village',
   wolves: 'winner.wolves',
   lovers: 'winner.lovers',
-  none: 'winner.none',
   hangedMan: 'winner.hangedMan',
   devil: 'winner.devil',
+  none: 'winner.none',
 };
 
 export const CAMP_KEYS: Readonly<Record<Camp, MessageKey>> = {
@@ -142,6 +143,39 @@ export const CHANNEL_KEYS: Readonly<Record<ChatChannel, MessageKey>> = {
 export const OPTION_KEYS: Readonly<Record<ActionOption, MessageKey>> = {
   peek: 'option.peek',
   save: 'option.save',
+  annul: 'option.annul',
+};
+
+/** Aide d'action de chaque rôle qui agit (nuit, dernier souffle ou jour), `null` pour les autres. */
+export const ACTION_HELP_KEYS: Readonly<Record<RoleId, MessageKey | null>> = {
+  FOOL: null,
+  MAGICIAN: 'help.magician',
+  PRIESTESS: 'help.priestess',
+  EMPRESS: 'help.empress',
+  EMPEROR: null,
+  HIEROPHANT: 'help.hierophant',
+  LOVERS: 'help.lovers',
+  CHARIOT: null,
+  JUSTICE: null,
+  HERMIT: 'help.hermit',
+  FORTUNE: 'help.fortune',
+  STRENGTH: null,
+  HANGED_MAN: null,
+  DEATH: 'help.death',
+  TEMPERANCE: 'help.temperance',
+  DEVIL: 'help.devil',
+  TOWER: 'game.deathHelp',
+  STAR: 'help.star',
+  MOON: 'help.moon',
+  SUN: 'help.sun',
+  JUDGEMENT: 'help.judgement',
+  WORLD: null,
+};
+
+export const POWER_STATUS_KEYS: Readonly<Record<PowerStatus, MessageKey>> = {
+  ready: 'game.powerReady',
+  spent: 'game.powerSpent',
+  declared: 'game.powerDeclared',
 };
 
 export const CONNECTION_KEYS: Readonly<Record<ConnectionState, MessageKey>> = {
@@ -211,21 +245,6 @@ export function formatEvent(
         target: name(event.target),
         camp: t(locale, CAMP_KEYS[event.camp]),
       });
-    case 'linked':
-      return t(locale, key, { a: name(event.players[0]), b: name(event.players[1]) });
-    case 'bonded':
-      return t(locale, key, {
-        partner: name(event.partner),
-        role: roleName(locale, event.partnerRole),
-      });
-    case 'glimpse':
-      return t(locale, key, { player: name(event.player) });
-    case 'wolvesChoice':
-      return event.target === null
-        ? t(locale, 'event.wolvesChoiceNone')
-        : t(locale, key, { target: name(event.target) });
-    case 'gameOver':
-      return t(locale, key, { winner: t(locale, WINNER_KEYS[event.winner]) });
     case 'revived':
       return t(locale, key, { player: name(event.player) });
     case 'fortune':
@@ -249,6 +268,21 @@ export function formatEvent(
       return t(locale, key, { camp: t(locale, CAMP_KEYS[event.camp]) });
     case 'sentenceLifted':
       return t(locale, key, { player: name(event.player) });
+    case 'linked':
+      return t(locale, key, { a: name(event.players[0]), b: name(event.players[1]) });
+    case 'bonded':
+      return t(locale, key, {
+        partner: name(event.partner),
+        role: roleName(locale, event.partnerRole),
+      });
+    case 'glimpse':
+      return t(locale, key, { player: name(event.player) });
+    case 'wolvesChoice':
+      return event.target === null
+        ? t(locale, 'event.wolvesChoiceNone')
+        : t(locale, key, { target: name(event.target) });
+    case 'gameOver':
+      return t(locale, key, { winner: t(locale, WINNER_KEYS[event.winner]) });
   }
 }
 

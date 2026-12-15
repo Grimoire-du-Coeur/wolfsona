@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+// Test d'intégration uniquement : le code du client, lui, n'importe jamais le moteur.
+// eslint-disable-next-line no-restricted-imports
+import { apply, createGameWithRoles, ROLE_IDS, viewFor } from '@wolfsona/shared';
+import type { GameState } from '@wolfsona/shared';
 import { makeView } from './fixtures.js';
 import { parseServerMessage } from './parse.js';
 
@@ -73,6 +77,10 @@ describe('parseServerMessage : trames valides', () => {
       allyChoices: { p4: { targets: ['p2'], options: [] } },
       pendingDeathAction: 'p3',
       winner: 'village',
+      players: [
+        { id: 'p1', alive: true, role: 'FOOL', camp: 'village' },
+        { id: 'p2', alive: true, role: null, camp: null },
+      ],
       events: [
         { kind: 'phaseStarted', phase: 'night', round: 1 },
         { kind: 'death', player: 'p2', role: 'MOON', cause: 'vote' },
@@ -83,6 +91,14 @@ describe('parseServerMessage : trames valides', () => {
         { kind: 'glimpse', player: 'p3' },
         { kind: 'wolvesChoice', target: null },
         { kind: 'wolvesChoice', target: 'p2' },
+        { kind: 'revived', player: 'p3' },
+        { kind: 'fortune', power: 'SUN' },
+        { kind: 'attackSurvived', player: 'p1' },
+        { kind: 'composition', roles: ['FOOL', 'MOON', 'FOOL'] },
+        { kind: 'verdict', player: 'p2', just: true, wolfVote: false },
+        { kind: 'roleRevealed', player: 'p2', role: 'EMPEROR' },
+        { kind: 'converted', camp: 'wolves' },
+        { kind: 'sentenceLifted', player: 'p2' },
         { kind: 'gameOver', winner: 'none' },
       ],
     });
@@ -95,6 +111,11 @@ describe('parseServerMessage : trames valides', () => {
     expect(parse({ type: 'state', view: makeView(), deadline: null, now: 10 })).toMatchObject({
       deadline: null,
     });
+  });
+
+  it.each(['hangedMan', 'devil'] as const)('vainqueur %s', (winner) => {
+    const view = makeView({ winner, events: [{ kind: 'gameOver', winner }] });
+    expect(parse({ type: 'state', view, deadline: null, now: 1 })).toMatchObject({ view });
   });
 
   it('chat et chatHistory', () => {
@@ -188,6 +209,10 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
     ['players non tableau', { players: {} }],
     ['joueur invalide', { players: [{ id: 'p1', alive: true, role: 'DRAGON', camp: null }] }],
     ['joueur non objet', { players: [3] }],
+    ['camp invalide', { players: [{ id: 'p1', alive: true, role: null, camp: 'x' }] }],
+    ['camp absent', { players: [{ id: 'p1', alive: true, role: null }] }],
+    ['camp avec rôle invalide', { players: [{ id: 'p1', alive: true, role: 'X', camp: null }] }],
+    ['vainqueur de fin inconnu', { events: [{ kind: 'gameOver', winner: 'dragon' }] }],
     ['events non tableau', { events: null }],
     ['événement inconnu', { events: [{ kind: 'inconnu' }] }],
     ['événement non objet', { events: [3] }],
@@ -203,14 +228,24 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
     ['revived mal formé', { events: [{ kind: 'revived' }] }],
     ['fortune mal formé', { events: [{ kind: 'fortune', power: 'DRAGON' }] }],
     ['attackSurvived mal formé', { events: [{ kind: 'attackSurvived', player: 3 }] }],
-    ['composition mal formé', { events: [{ kind: 'composition', roles: ['FOOL', 'X'] }] }],
     ['composition non tableau', { events: [{ kind: 'composition', roles: 'FOOL' }] }],
-    ['verdict mal formé', { events: [{ kind: 'verdict', player: 'p1', just: 1, wolfVote: true }] }],
-    ['roleRevealed mal formé', { events: [{ kind: 'roleRevealed', player: 'p1', role: 'X' }] }],
+    ['composition rôle inconnu', { events: [{ kind: 'composition', roles: ['FOOL', 'X'] }] }],
+    [
+      'verdict just mal typé',
+      { events: [{ kind: 'verdict', player: 'p1', just: 1, wolfVote: true }] },
+    ],
+    ['verdict sans just', { events: [{ kind: 'verdict', player: 'p1', wolfVote: true }] }],
+    [
+      'verdict wolfVote mal typé',
+      { events: [{ kind: 'verdict', player: 'p1', just: true, wolfVote: 1 }] },
+    ],
+    ['verdict sans joueur', { events: [{ kind: 'verdict', just: true, wolfVote: true }] }],
+    ['roleRevealed rôle inconnu', { events: [{ kind: 'roleRevealed', player: 'p1', role: 'X' }] }],
+    ['roleRevealed sans joueur', { events: [{ kind: 'roleRevealed', role: 'FOOL' }] }],
     ['converted mal formé', { events: [{ kind: 'converted', camp: 'x' }] }],
+    ['converted camp inconnu', { events: [{ kind: 'converted', camp: 'lovers' }] }],
     ['sentenceLifted mal formé', { events: [{ kind: 'sentenceLifted' }] }],
-    ['camp invalide', { players: [{ id: 'p1', alive: true, role: null, camp: 'x' }] }],
-    ['camp absent', { players: [{ id: 'p1', alive: true, role: null }] }],
+    ['sentenceLifted joueur nul', { events: [{ kind: 'sentenceLifted', player: null }] }],
     ['winner inconnu', { winner: 'tous' }],
     ['pendingDeathAction mal typé', { pendingDeathAction: 3 }],
     ['attacks mal typé', { attacks: [1] }],
@@ -222,5 +257,39 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
   it.each(badViews)('vue : %s', (_name, patch) => {
     const message = { type: 'state', view: { ...view, ...patch }, deadline: null, now: 1 };
     expect(parse(message)).toBeNull();
+  });
+});
+
+describe('parseServerMessage : vues réelles du moteur', () => {
+  const rng = () => 0.5;
+  const created = createGameWithRoles(ROLE_IDS.map((role, i) => ({ id: 'p' + String(i), role })));
+  if (!created.ok) throw new Error(created.code);
+
+  const assertParses = (state: GameState): number => {
+    for (const { id } of state.players) {
+      const view = viewFor(state, id);
+      expect(view).not.toBeNull();
+      const wire = JSON.parse(JSON.stringify(view)) as unknown;
+      const message = parse({ type: 'state', view: wire, deadline: null, now: 0 });
+      expect(message).toEqual({ type: 'state', view: wire, deadline: null, now: 0 });
+    }
+    return state.players.length;
+  };
+
+  it('accepte la vue initiale de chacun des 22 arcanes', () => {
+    expect(assertParses(created.state)).toBe(ROLE_IDS.length);
+  });
+
+  it('accepte les vues tout au long d’une partie avancée par minuteurs', () => {
+    let state = created.state;
+    let steps = 0;
+    for (let step = 0; step < 12; step += 1) {
+      const result = apply(state, { type: 'timeout' }, rng);
+      if (!result.ok) break;
+      state = result.state;
+      assertParses(state);
+      steps += 1;
+    }
+    expect(steps).toBeGreaterThan(0);
   });
 });
