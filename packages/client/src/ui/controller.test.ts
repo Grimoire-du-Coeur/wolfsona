@@ -20,7 +20,12 @@ class FakeSocket {
   }
 }
 
-function setup(options: { search?: string; stored?: Record<string, string>; roomGone?: boolean }) {
+function setup(options: {
+  search?: string;
+  stored?: Record<string, string>;
+  roomGone?: boolean;
+  createStatus?: number;
+}) {
   const data = new Map(Object.entries(options.stored ?? {}));
   const sockets: FakeSocket[] = [];
   const timers = new Map<number, () => void>();
@@ -47,17 +52,28 @@ function setup(options: { search?: string; stored?: Record<string, string>; room
       },
       cancel: (handle) => void timers.delete(handle as number),
     },
-    fetch: (): Promise<FetchResponse> =>
-      Promise.resolve({
-        ok: options.roomGone !== true,
-        status: options.roomGone === true ? 404 : 200,
-        json: () =>
-          Promise.resolve(
-            options.roomGone === true
-              ? { code: 'ROOM_NOT_FOUND' }
-              : { code: 'ABCDE', status: 'lobby', players: 1 },
-          ),
-      }),
+    fetch: (_url, init): Promise<FetchResponse> =>
+      Promise.resolve(
+        init?.method === 'POST' && options.createStatus !== undefined
+          ? {
+              ok: options.createStatus < 300,
+              status: options.createStatus,
+              json: () =>
+                Promise.resolve(
+                  options.createStatus === 429 ? { code: 'RATE_LIMITED' } : { code: 'ABCDE' },
+                ),
+            }
+          : {
+              ok: options.roomGone !== true,
+              status: options.roomGone === true ? 404 : 200,
+              json: () =>
+                Promise.resolve(
+                  options.roomGone === true
+                    ? { code: 'ROOM_NOT_FOUND' }
+                    : { code: 'ABCDE', status: 'lobby', players: 1 },
+                ),
+            },
+      ),
     navigatorLanguage: 'fr-FR',
     origin: 'http://app.test',
     search: options.search ?? '',
@@ -83,6 +99,7 @@ const lobby = {
   players: [{ id: 'p1', name: 'Alice', connected: true, isHost: true }],
   minPlayers: 6,
   maxPlayers: 12,
+  roles: null,
 };
 
 describe('reprise de session', () => {
@@ -145,6 +162,36 @@ describe('reprise de session', () => {
     expect(screenOf(state)).toBe('closed');
     expect(state.closedCode).toBe('ROOM_NOT_FOUND');
     expect(t.data.has(sessionKey('ABCDE'))).toBe(false);
+  });
+});
+
+describe('création et refus', () => {
+  it('createRoom en 429 : RATE_LIMITED affiché, plus occupé', async () => {
+    const t = setup({ createStatus: 429 });
+    await t.controller.createRoom('Alice');
+    const snap = t.controller.getSnapshot();
+    expect(snap.localError).toBe('RATE_LIMITED');
+    expect(snap.busy).toBe(false);
+    expect(t.sockets).toHaveLength(0);
+  });
+
+  it('join refusé : erreur gardée sur le formulaire, un second essai fonctionne', async () => {
+    const t = setup({});
+    await t.controller.joinRoom('ABCDE', 'Alice');
+    t.last().handlers.onOpen();
+    t.last().receive({ type: 'error', code: 'NAME_TAKEN' });
+    let snap = t.controller.getSnapshot();
+    expect(screenOf(snap.state)).toBe('home');
+    expect(snap.state.lastError?.code).toBe('NAME_TAKEN');
+    expect(snap.busy).toBe(false);
+    await t.controller.joinRoom('ABCDE', 'Bob');
+    expect(t.sockets).toHaveLength(2);
+    t.last().handlers.onOpen();
+    expect(t.last().sent).toEqual([{ type: 'join', name: 'Bob' }]);
+    t.last().receive(welcome);
+    t.last().receive(lobby);
+    snap = t.controller.getSnapshot();
+    expect(screenOf(snap.state)).toBe('lobby');
   });
 });
 

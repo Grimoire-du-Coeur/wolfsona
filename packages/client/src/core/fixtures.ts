@@ -10,9 +10,9 @@ export function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
     phase: 'day',
     yourTurn: true,
     players: [
-      { id: 'p1', alive: true, role: 'FOOL' },
-      { id: 'p2', alive: true, role: null },
-      { id: 'p3', alive: false, role: 'MOON' },
+      { id: 'p1', alive: true, role: 'FOOL', camp: null },
+      { id: 'p2', alive: true, role: null, camp: null },
+      { id: 'p3', alive: false, role: 'MOON', camp: null },
     ],
     votes: null,
     attacks: null,
@@ -39,6 +39,7 @@ export function makeLobby(overrides: Partial<LobbyInfo> = {}): LobbyInfo {
       { id: 'p2', name: 'Bob', connected: true, isHost: false },
       { id: 'p3', name: 'Chloé', connected: false, isHost: false },
     ],
+    roles: null,
     minPlayers: 6,
     maxPlayers: 12,
     ...overrides,
@@ -46,7 +47,7 @@ export function makeLobby(overrides: Partial<LobbyInfo> = {}): LobbyInfo {
 }
 
 export function lobbyMessage(overrides: Partial<LobbyInfo> = {}): ServerMessage {
-  return { type: 'lobby', ...makeLobby(overrides), minPlayers: 6, maxPlayers: 12 };
+  return { type: 'lobby', ...makeLobby(overrides) };
 }
 
 export function makeChat(id: string, overrides: Partial<ChatMessage> = {}): ChatMessage {

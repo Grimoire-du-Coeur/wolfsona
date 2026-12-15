@@ -67,6 +67,56 @@ describe('ROLE_FORMS', () => {
   });
 });
 
+describe('arcanes ajoutés', () => {
+  it('chaque rôle a une entrée', () => {
+    for (const role of ROLE_IDS) expect(ROLE_FORMS[role], role).toBeDefined();
+  });
+  it('rôles sans pouvoir actif : aucun formulaire', () => {
+    for (const role of [
+      'EMPEROR',
+      'CHARIOT',
+      'JUSTICE',
+      'STRENGTH',
+      'HANGED_MAN',
+      'WORLD',
+      'TEMPERANCE',
+    ] as const) {
+      expect(ROLE_FORMS[role], role).toEqual({ night: null, death: null });
+    }
+    expect(currentPrompt(viewAs('EMPEROR', { phase: 'night', yourTurn: true }))).toBeNull();
+    expect(currentPrompt(viewAs('TEMPERANCE', { phase: 'night', yourTurn: true }))).toBeNull();
+  });
+  it('rôles de nuit à 0..1 cible : un formulaire nuit, passer permis', () => {
+    for (const role of ['MAGICIAN', 'EMPRESS', 'HIEROPHANT', 'FORTUNE', 'DEVIL', 'SUN'] as const) {
+      const prompt = currentPrompt(viewAs(role, { phase: 'night', yourTurn: true }));
+      expect(prompt?.kind, role).toBe('night');
+      expect(prompt?.form).toMatchObject({ minTargets: 0, maxTargets: 1, canPass: true });
+    }
+  });
+  it('Le Magicien et L’Impératrice peuvent se viser, pas les autres', () => {
+    const view = makeView();
+    for (const role of ['MAGICIAN', 'EMPRESS'] as const) {
+      const form = ROLE_FORMS[role].night;
+      expect(form && candidates(view, form), role).toEqual(['p1', 'p2']);
+    }
+    for (const role of ['HIEROPHANT', 'FORTUNE', 'DEVIL', 'SUN'] as const) {
+      const form = ROLE_FORMS[role].night;
+      expect(form && candidates(view, form), role).toEqual(['p2']);
+    }
+  });
+  it('L’Étoile agit au dernier souffle', () => {
+    expect(ROLE_FORMS.STAR.night).toBeNull();
+    const prompt = currentPrompt(viewAs('STAR', { phase: 'deathTriggers', yourTurn: true }));
+    expect(prompt?.kind).toBe('deathAction');
+    expect(prompt?.form).toMatchObject({ maxTargets: 1, canPass: true });
+  });
+  it('Le Jugement : valider ou passer, sans cible listée', () => {
+    const prompt = currentPrompt(viewAs('JUDGEMENT', { phase: 'night', yourTurn: true }));
+    expect(prompt?.kind).toBe('night');
+    expect(prompt?.form).toMatchObject({ maxTargets: 0, canPass: true });
+  });
+});
+
 describe('currentPrompt', () => {
   it('nuit : le formulaire du rôle quand c’est son tour', () => {
     const view = viewAs('PRIESTESS', { phase: 'night', yourTurn: true });
@@ -107,10 +157,10 @@ describe('candidats (C1)', () => {
     const priestess = ROLE_FORMS.PRIESTESS.night;
     const v = viewAs('PRIESTESS', {
       players: [
-        { id: 'p1', alive: true, role: 'PRIESTESS' },
-        { id: 'p2', alive: true, role: 'PRIESTESS' },
-        { id: 'p3', alive: true, role: null },
-        { id: 'p4', alive: false, role: null },
+        { id: 'p1', alive: true, role: 'PRIESTESS', camp: null },
+        { id: 'p2', alive: true, role: 'PRIESTESS', camp: null },
+        { id: 'p3', alive: true, role: null, camp: null },
+        { id: 'p4', alive: false, role: null, camp: null },
       ],
     });
     expect(priestess && candidates(v, priestess)).toEqual(['p2', 'p3']);
@@ -119,11 +169,11 @@ describe('candidats (C1)', () => {
     const moon = ROLE_FORMS.MOON.night;
     const v = viewAs('MOON', {
       players: [
-        { id: 'p1', alive: true, role: 'MOON' },
-        { id: 'p2', alive: true, role: 'MOON' },
-        { id: 'p3', alive: true, role: null },
-        { id: 'p4', alive: true, role: null },
-        { id: 'p5', alive: false, role: null },
+        { id: 'p1', alive: true, role: 'MOON', camp: null },
+        { id: 'p2', alive: true, role: 'MOON', camp: null },
+        { id: 'p3', alive: true, role: null, camp: null },
+        { id: 'p4', alive: true, role: null, camp: null },
+        { id: 'p5', alive: false, role: null, camp: null },
       ],
     });
     expect(moon && candidates(v, moon)).toEqual(['p3', 'p4']);

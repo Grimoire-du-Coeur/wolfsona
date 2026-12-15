@@ -48,6 +48,16 @@ describe('reduce', () => {
     expect(s.chat).toEqual([]);
   });
 
+  it('le lobby retient la composition et les bornes reçues', () => {
+    const none = reduce(stateWith({}), msg(lobbyMessage()));
+    expect(none.lobby?.roles).toBeNull();
+    const custom = lobbyMessage({ roles: ['FOOL', 'MOON'], minPlayers: 4, maxPlayers: 18 });
+    const s = reduce(stateWith({}), msg(custom));
+    expect(s.lobby?.roles).toEqual(['FOOL', 'MOON']);
+    expect(s.lobby?.minPlayers).toBe(4);
+    expect(s.lobby?.maxPlayers).toBe(18);
+  });
+
   it('un lobby en attente après une partie remet view à null', () => {
     const playing = stateWith({ view: makeView(), deadline: 9, pendingChoice: null });
     const kept = reduce(playing, msg(lobbyMessage({ status: 'playing' })));

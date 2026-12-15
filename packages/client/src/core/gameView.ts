@@ -11,7 +11,7 @@ import type {
 } from '@wolfsona/shared';
 import { currentPrompt, ROLE_FORMS, type ActionPrompt, type PromptKind } from './actionForms.js';
 import { OPTION_KEYS, PHASE_KEYS, t, type Locale } from './i18n/i18n.js';
-import { playerName } from './selectors.js';
+import { playerName, publicRoles } from './selectors.js';
 import type { ClientState, LobbyInfo, PendingChoice } from './store.js';
 
 export type Theme = 'night' | 'day';
@@ -117,16 +117,25 @@ function loverIds(view: PlayerView): ReadonlySet<PlayerId> {
 
 /**
  * Une ligne par joueur de la vue. « Allié » = joueur vivant, autre que soi, dont la vue révèle
- * le rôle sans qu'il soit un amoureux : seule `viewFor` décide de ce qui est révélé.
+ * le rôle sans qu'il soit un amoureux ni un rôle public : seule `viewFor` décide de ce qui est révélé.
  */
 export function playerRows(state: ClientState, view: PlayerView): readonly PlayerRow[] {
   const lovers = loverIds(view);
+  const publics = publicRoles(view);
   return view.players.map((p) => {
     const lobbyPlayer = state.lobby?.players.find((l) => l.id === p.id);
     const isSelf = p.id === view.you.id;
     let relation: Relation = null;
     if (!isSelf && lovers.has(p.id)) relation = 'lover';
-    else if (!isSelf && p.alive && p.role !== null && view.phase !== 'ended') relation = 'ally';
+    else if (
+      !isSelf &&
+      p.alive &&
+      p.role !== null &&
+      !publics.has(p.id) &&
+      view.phase !== 'ended'
+    ) {
+      relation = 'ally';
+    }
     return {
       id: p.id,
       name: lobbyPlayer?.name ?? t(state.locale, 'player.unknown'),
@@ -217,6 +226,7 @@ export function actionChoice(action: ClientAction): Pick<NightChoice, 'targets' 
     case 'vote':
       return { targets: action.target === null ? [] : [action.target], options: [] };
     case 'night':
+    case 'day':
       return { targets: action.targets, options: action.options ?? [] };
     case 'deathAction':
       return { targets: action.targets, options: [] };

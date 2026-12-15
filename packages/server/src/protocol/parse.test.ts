@@ -7,6 +7,8 @@ import {
   MAX_OPTION_LENGTH,
   MAX_OPTIONS,
   MAX_REF_LENGTH,
+  MAX_ROLE_ID_LENGTH,
+  MAX_ROLES,
   MAX_TARGETS,
   MAX_TOKEN_LENGTH,
   parseClientMessage,
@@ -382,5 +384,86 @@ describe('robustesse', () => {
         expect(['BAD_MESSAGE', 'MESSAGE_TOO_LARGE']).toContain(r.code);
       }
     }
+  });
+});
+
+describe('action day', () => {
+  const day = (action: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    type: 'action',
+    action: { kind: 'day', ...action },
+    ...extra,
+  });
+  it('valide avec et sans options', () => {
+    expect(expectOk(day({ targets: [] }))).toEqual({
+      type: 'action',
+      action: { kind: 'day', targets: [] },
+    });
+    expect(expectOk(day({ targets: [], options: ['annul'] }, { ref: 'r1' }))).toEqual({
+      type: 'action',
+      action: { kind: 'day', targets: [], options: ['annul'] },
+      ref: 'r1',
+    });
+  });
+  it('rejets, ref renvoyée', () => {
+    const bad: Record<string, unknown>[] = [
+      {},
+      { targets: 'a' },
+      { targets: [1] },
+      { targets: Array.from({ length: MAX_TARGETS + 1 }, (_, i) => `p${String(i)}`) },
+      { targets: ['x'.repeat(MAX_ID_LENGTH + 1)] },
+      { targets: [], options: 'a' },
+      { targets: [], options: Array.from({ length: MAX_OPTIONS + 1 }, () => 'o') },
+      { targets: [], options: ['x'.repeat(MAX_OPTION_LENGTH + 1)] },
+    ];
+    for (const action of bad) expectBad(day(action, { ref: 'r9' }), 'r9');
+  });
+  it('champ en trop non recopié, timeout toujours refusé', () => {
+    expect(expectOk(day({ targets: [], playerId: 'x', extra: 1 }))).toEqual({
+      type: 'action',
+      action: { kind: 'day', targets: [] },
+    });
+    expectBad({ type: 'action', action: { kind: 'timeout' } });
+  });
+});
+
+describe('setRoles', () => {
+  it('null et liste valide', () => {
+    expect(expectOk({ type: 'setRoles', roles: null })).toEqual({ type: 'setRoles', roles: null });
+    expect(expectOk({ type: 'setRoles', roles: null, ref: 'a' })).toEqual({
+      type: 'setRoles',
+      roles: null,
+      ref: 'a',
+    });
+    expect(expectOk({ type: 'setRoles', roles: ['MOON', 'FOOL'], ref: 'b' })).toEqual({
+      type: 'setRoles',
+      roles: ['MOON', 'FOOL'],
+      ref: 'b',
+    });
+    const max = Array.from({ length: MAX_ROLES }, () => 'R'.repeat(MAX_ROLE_ID_LENGTH));
+    expect(expectOk({ type: 'setRoles', roles: max })).toBeTruthy();
+    expect(expectOk({ type: 'setRoles', roles: [] })).toEqual({ type: 'setRoles', roles: [] });
+  });
+  it('rejets avec ref', () => {
+    const bad: unknown[] = [
+      undefined,
+      'MOON',
+      {},
+      7,
+      Array.from({ length: MAX_ROLES + 1 }, () => 'MOON'),
+      ['MOON', 3],
+      ['MOON', null],
+      [''],
+      ['R'.repeat(MAX_ROLE_ID_LENGTH + 1)],
+    ];
+    for (const roles of bad) expectBad({ type: 'setRoles', roles, ref: 'r2' }, 'r2');
+    expectBad({ type: 'setRoles' });
+  });
+  it('champ en trop non recopié, propriété héritée ignorée', () => {
+    expect(expectOk({ type: 'setRoles', roles: ['MOON'], extra: 1, playerId: 'x' })).toEqual({
+      type: 'setRoles',
+      roles: ['MOON'],
+    });
+    const r = parseClientMessage('{"type":"setRoles","__proto__":{"roles":["MOON"]}}');
+    expect(r.ok).toBe(false);
   });
 });

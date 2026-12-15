@@ -46,8 +46,23 @@ export interface ChatChannelOption {
 
 const CHANNEL_ORDER: readonly ChatChannel[] = ['public', 'wolves', 'dead'];
 
+/**
+ * Membre du chat des loups : reflet de `isWolfChannelMember` du serveur (camp loups ET connaît ses
+ * alliés : Le Bateleur et Le Diable en sont exclus). Le serveur reste juge de l'accès.
+ */
 function isWolf(view: PlayerView): boolean {
-  return ROLES[view.you.role].camp === 'wolves';
+  const role = ROLES[view.you.role];
+  return role.camp === 'wolves' && role.knowsAllies;
+}
+
+/** Joueurs dont le rôle est public : révélé par un événement `roleRevealed` ou par leur mort. */
+export function publicRoles(view: PlayerView): ReadonlySet<PlayerId> {
+  const ids = new Set<PlayerId>();
+  for (const event of view.events) {
+    if (event.kind === 'roleRevealed') ids.add(event.player);
+    if (event.kind === 'death') ids.add(event.player);
+  }
+  return ids;
 }
 
 /** Canal sélectionné par défaut (C5). */

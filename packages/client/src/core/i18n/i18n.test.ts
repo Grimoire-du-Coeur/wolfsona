@@ -62,8 +62,15 @@ describe('tables', () => {
     }
   });
 
-  it('traduit chaque code du protocole, plus METHOD_NOT_ALLOWED, NOT_FOUND et NETWORK', () => {
-    const codes = [...KNOWN_PROTOCOL_CODES, 'METHOD_NOT_ALLOWED', 'NOT_FOUND', 'NETWORK'];
+  it('traduit chaque code du protocole, plus les codes locaux (HTTP et réseau)', () => {
+    const codes = [
+      ...KNOWN_PROTOCOL_CODES,
+      'METHOD_NOT_ALLOWED',
+      'NOT_FOUND',
+      'FORBIDDEN',
+      'RATE_LIMITED',
+      'NETWORK',
+    ];
     for (const code of codes) {
       for (const locale of LOCALES) {
         expect(errorMessage(locale, code), `${locale} ${code}`).not.toBe(
@@ -74,7 +81,14 @@ describe('tables', () => {
   });
 
   it('ERROR_KEYS couvre exactement les codes du protocole et les codes locaux', () => {
-    const expected = [...KNOWN_PROTOCOL_CODES, 'METHOD_NOT_ALLOWED', 'NOT_FOUND', 'NETWORK'];
+    const expected = [
+      ...KNOWN_PROTOCOL_CODES,
+      'METHOD_NOT_ALLOWED',
+      'NOT_FOUND',
+      'FORBIDDEN',
+      'RATE_LIMITED',
+      'NETWORK',
+    ];
     expect(Object.keys(ERROR_KEYS).sort()).toEqual([...expected].sort());
     for (const code of SERVER_ERROR_CODES) {
       expect(fr[ERROR_KEYS[code]], code).toBeTruthy();
@@ -103,7 +117,7 @@ describe('tables', () => {
 
   it('chaque membre de chaque union est traduit', () => {
     const causes: DeathCause[] = ['night', 'vote', 'grief', 'ability'];
-    const winners: Winner[] = ['village', 'wolves', 'lovers', 'none'];
+    const winners: Winner[] = ['village', 'wolves', 'lovers', 'none', 'hangedMan', 'devil'];
     const camps: Camp[] = ['village', 'wolves', 'solo'];
     const kinds: GameEvent['kind'][] = [
       'phaseStarted',
@@ -115,6 +129,14 @@ describe('tables', () => {
       'glimpse',
       'wolvesChoice',
       'gameOver',
+      'revived',
+      'fortune',
+      'attackSurvived',
+      'composition',
+      'verdict',
+      'roleRevealed',
+      'converted',
+      'sentenceLifted',
     ];
     const keys: MessageKey[] = [
       ...kinds.map((k) => EVENT_KEYS[k]),
@@ -159,6 +181,7 @@ describe('rôles', () => {
         expect(roleName(locale, role)).toBe(ARCANA[ROLES[role].arcana][locale]);
         expect(roleDescription(locale, role)).toBe(ROLE_TEXTS[locale][ROLES[role].i18nKey]);
         expect(roleDescription(locale, role)).not.toBe('');
+        expect(roleName(locale, role)).not.toBe('');
       }
     }
   });
@@ -169,7 +192,7 @@ describe('formatDawnDeath', () => {
     const lobby = makeLobby();
     const death = { player: 'p2', role: 'MOON', cause: 'night' } as const;
     expect(formatDawnDeath('fr', death, lobby)).toBe(
-      `Bob est mort : ${roleName('fr', 'MOON')}, dévoré pendant la nuit.`,
+      `Bob est mort : ${roleName('fr', 'MOON')}, mort pendant la nuit.`,
     );
     expect(formatDawnDeath('en', death, lobby)).toContain('Bob died');
     expect(formatDawnDeath('fr', { ...death, player: 'zz' }, lobby)).toContain('un joueur inconnu');
@@ -178,7 +201,8 @@ describe('formatDawnDeath', () => {
 
 describe('formatEvent', () => {
   const lobby = makeLobby();
-  const f = (event: GameEvent, locale: 'fr' | 'en' = 'fr') => formatEvent(locale, event, lobby);
+  const f = (event: GameEvent, locale: 'fr' | 'en' = 'fr') =>
+    formatEvent(locale, event, lobby, 'p1');
 
   it('phrase chaque événement avec les pseudos du lobby', () => {
     expect(f({ kind: 'phaseStarted', phase: 'night', round: 2 })).toBe('Nuit 2 commence.');
@@ -187,7 +211,7 @@ describe('formatEvent', () => {
     );
     expect(f({ kind: 'noElimination' })).toBe('Personne n’est éliminé.');
     expect(f({ kind: 'inspection', target: 'p2', camp: 'wolves' })).toBe(
-      'Bob appartient au camp loups.',
+      'Bob paraît du camp loups.',
     );
     expect(f({ kind: 'linked', players: ['p1', 'p2'] })).toBe('Tu as lié Alice et Bob.');
     expect(f({ kind: 'bonded', partner: 'p2', partnerRole: 'LOVERS' })).toBe(
@@ -199,14 +223,87 @@ describe('formatEvent', () => {
     expect(f({ kind: 'gameOver', winner: 'wolves' })).toBe('Fin de la partie : les loups.');
   });
 
+  it('phrase les événements des arcanes en français', () => {
+    expect(f({ kind: 'revived', player: 'p2' })).toBe('Bob revient à la vie.');
+    expect(f({ kind: 'fortune', power: 'MOON' })).toBe(
+      `Le sort a activé un pouvoir : ${roleName('fr', 'MOON')}.`,
+    );
+    expect(f({ kind: 'attackSurvived', player: 'p2' })).toBe('Bob a résisté à l’attaque.');
+    expect(f({ kind: 'attackSurvived', player: 'p1' })).toBe('Tu as survécu à une attaque.');
+    expect(f({ kind: 'composition', roles: ['MOON', 'HERMIT'] })).toBe(
+      `Arcanes en jeu : ${roleName('fr', 'MOON')}, ${roleName('fr', 'HERMIT')}.`,
+    );
+    expect(f({ kind: 'roleRevealed', player: 'p2', role: 'HERMIT' })).toBe(
+      `Arcane révélé pour Bob : ${roleName('fr', 'HERMIT')}.`,
+    );
+    expect(f({ kind: 'converted', camp: 'village' })).toBe('Ton camp est désormais : village.');
+    expect(f({ kind: 'sentenceLifted', player: 'p2' })).toBe('La sentence contre Bob est levée.');
+  });
+
+  it('phrase les événements des arcanes en anglais', () => {
+    expect(f({ kind: 'revived', player: 'p2' }, 'en')).toBe('Bob comes back to life.');
+    expect(f({ kind: 'fortune', power: 'MOON' }, 'en')).toBe(
+      `Chance triggered the power of ${roleName('en', 'MOON')}.`,
+    );
+    expect(f({ kind: 'attackSurvived', player: 'p2' }, 'en')).toBe('Bob withstood the attack.');
+    expect(f({ kind: 'attackSurvived', player: 'p1' }, 'en')).toBe('You survived an attack.');
+    expect(f({ kind: 'composition', roles: ['MOON'] }, 'en')).toBe(
+      `Arcana in play: ${roleName('en', 'MOON')}.`,
+    );
+    expect(f({ kind: 'roleRevealed', player: 'p2', role: 'HERMIT' }, 'en')).toBe(
+      `Bob’s arcanum is revealed: ${roleName('en', 'HERMIT')}.`,
+    );
+    expect(f({ kind: 'converted', camp: 'village' }, 'en')).toContain('Your side is now');
+    expect(f({ kind: 'sentenceLifted', player: 'p2' }, 'en')).toBe(
+      'The sentence against Bob is lifted.',
+    );
+  });
+
+  it('verdict : juste ou injuste, avec ou sans vote de loup', () => {
+    for (const locale of ['fr', 'en'] as const) {
+      const just = t(locale, 'event.verdictJust', { player: 'Bob' });
+      const unjust = t(locale, 'event.verdictUnjust', { player: 'Bob' });
+      const yes = t(locale, 'event.verdictWolfYes');
+      const no = t(locale, 'event.verdictWolfNo');
+      const v = (isJust: boolean, wolfVote: boolean) =>
+        f({ kind: 'verdict', player: 'p2', just: isJust, wolfVote }, locale);
+      expect(v(true, true)).toBe(`${just} ${yes}`);
+      expect(v(true, false)).toBe(`${just} ${no}`);
+      expect(v(false, true)).toBe(`${unjust} ${yes}`);
+      expect(v(false, false)).toBe(`${unjust} ${no}`);
+    }
+  });
+
+  it('la composition regroupe les doublons (×2)', () => {
+    expect(f({ kind: 'composition', roles: ['MOON', 'MOON', 'HERMIT'] })).toBe(
+      `Arcanes en jeu : ${roleName('fr', 'MOON')} ×2, ${roleName('fr', 'HERMIT')}.`,
+    );
+    expect(f({ kind: 'composition', roles: ['MOON', 'MOON'] }, 'en')).toContain(
+      `${roleName('en', 'MOON')} ×2`,
+    );
+  });
+
+  it('les gagnants solitaires sont nommés', () => {
+    expect(f({ kind: 'gameOver', winner: 'hangedMan' })).toBe('Fin de la partie : le Pendu.');
+    expect(f({ kind: 'gameOver', winner: 'devil' }, 'en')).toBe('Game over: the Devil.');
+  });
+
+  it('un joueur inconnu retombe sur player.unknown, sans identité propre', () => {
+    expect(f({ kind: 'revived', player: 'zz' })).toContain(t('fr', 'player.unknown'));
+    expect(f({ kind: 'attackSurvived', player: 'zz' }, 'en')).toContain(t('en', 'player.unknown'));
+    expect(formatEvent('fr', { kind: 'attackSurvived', player: 'p1' }, lobby, null)).toBe(
+      'Alice a résisté à l’attaque.',
+    );
+  });
+
   it('parle anglais avec les noms anglais des arcanes', () => {
     expect(f({ kind: 'death', player: 'p2', role: 'HERMIT', cause: 'night' }, 'en')).toBe(
-      'Bob died (devoured during the night): The Hermit.',
+      'Bob died (in the night): The Hermit.',
     );
   });
 
   it('un pseudo introuvable donne un libellé neutre', () => {
-    expect(formatEvent('fr', { kind: 'glimpse', player: 'zz' }, null)).toContain(
+    expect(formatEvent('fr', { kind: 'glimpse', player: 'zz' }, null, null)).toContain(
       'un joueur inconnu',
     );
   });

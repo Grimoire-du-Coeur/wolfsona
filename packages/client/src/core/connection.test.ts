@@ -269,12 +269,49 @@ describe('fins définitives', () => {
     expect(t.timers.size).toBe(1);
   });
 
-  it('une erreur ordinaire ne coupe rien', () => {
+  it('join refusé avant welcome : message transmis, socket fermée, close, aucune reconnexion', () => {
     const t = setup();
     t.connection.connect('ABCDE', 'Alice');
     t.last().open();
     t.last().receive({ type: 'error', code: 'NAME_TAKEN' });
+    expect(t.last().closed).toBe(true);
+    expect(types(t.events)).toEqual(['open', 'message:error', 'close']);
+    t.last().drop();
+    expect(t.timers.size).toBe(0);
+    expect(t.sockets).toHaveLength(1);
+    // Un nouvel essai repart d'une socket neuve.
+    t.connection.connect('ABCDE', 'Bob');
+    expect(t.sockets).toHaveLength(2);
+  });
+
+  it('closed NOT_AUTHENTICATED avant welcome : ignoré, socket fermée, aucune reconnexion', () => {
+    const t = setup();
+    t.connection.connect('ABCDE', 'Alice');
+    t.last().open();
+    t.last().receive({ type: 'closed', code: 'NOT_AUTHENTICATED' });
+    expect(types(t.events)).toEqual(['open', 'close']);
+    expect(t.last().closed).toBe(true);
+    t.last().drop(4001);
+    expect(t.timers.size).toBe(0);
+  });
+
+  it('une erreur après welcome ne coupe rien', () => {
+    const t = setup();
+    t.connection.connect('ABCDE', 'Alice');
+    t.last().open();
+    t.last().receive(welcome('tok'));
+    t.last().receive({ type: 'error', code: 'NAME_TAKEN' });
     expect(t.last().closed).toBe(false);
+    expect(types(t.events)).toEqual(['open', 'message:welcome', 'message:error']);
+  });
+
+  it('closed NOT_AUTHENTICATED après welcome reste transmis', () => {
+    const t = setup();
+    t.connection.connect('ABCDE', 'Alice');
+    t.last().open();
+    t.last().receive(welcome('tok'));
+    t.last().receive({ type: 'closed', code: 'NOT_AUTHENTICATED' });
+    expect(types(t.events)).toContain('message:closed');
   });
 });
 
@@ -287,6 +324,7 @@ describe('accusé de révélation', () => {
     players: [{ id: 'p1', name: 'Alice', connected: true, isHost: true }],
     minPlayers: 6,
     maxPlayers: 12,
+    roles: null,
   });
 
   it('effacé au retour au salon, conservé tant que la partie court', () => {
@@ -333,6 +371,7 @@ describe('envoi et départ', () => {
       players: [],
       minPlayers: 6,
       maxPlayers: 12,
+      roles: null,
     });
     t.connection.leave();
     expect(t.last().sent.at(-1)).toEqual({ type: 'leave' });
@@ -354,6 +393,7 @@ describe('envoi et départ', () => {
       players: [],
       minPlayers: 6,
       maxPlayers: 12,
+      roles: null,
     });
     t.connection.leave();
     expect(t.data.has(sessionKey('ABCDE'))).toBe(true);

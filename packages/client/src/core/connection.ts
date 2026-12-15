@@ -99,6 +99,7 @@ export function createConnection(deps: ConnectionDeps): Connection {
   let name: string | null = null;
   let socket: SocketHandle | null = null;
   let ready = false; // socket ouverte ET identification envoyée
+  let identified = false; // `welcome` reçu sur la socket courante
   let attempt = 0;
   let timer: { readonly handle: TimerHandle } | null = null;
   let stopped = true; // aucune reconnexion à prévoir
@@ -131,6 +132,7 @@ export function createConnection(deps: ConnectionDeps): Connection {
   const stop = (): void => {
     stopped = true;
     ready = false;
+    identified = false;
     clearTimer();
     generation += 1;
     const current = socket;
@@ -161,6 +163,7 @@ export function createConnection(deps: ConnectionDeps): Connection {
           JSON.stringify({ token: message.token, playerId: message.playerId }),
         );
         attempt = 0;
+        identified = true;
         break;
       case 'lobby':
         lobbyStatus = message.status;
@@ -176,8 +179,22 @@ export function createConnection(deps: ConnectionDeps): Connection {
           emit({ type: 'toForm', code: back });
           return;
         }
+        if (!identified) {
+          // Join refusé (NAME_TAKEN, ROOM_FULL...) : le serveur garde une socket anonyme qu'il
+          // finirait par évincer. On la ferme nous-mêmes ; l'erreur reste sur le formulaire.
+          emit({ type: 'message', message, at: deps.clock() });
+          stop();
+          emit({ type: 'close' });
+          return;
+        }
         break;
       case 'closed':
+        if (message.code === 'NOT_AUTHENTICATED' && !identified) {
+          // Éviction d'une socket anonyme (plafond serveur) : sans effet pour l'utilisateur.
+          stop();
+          emit({ type: 'close' });
+          return;
+        }
         if (TERMINAL_CODES.has(message.code)) {
           if (TOKEN_DEAD_CODES.has(message.code)) forget();
           stopped = true;
@@ -195,6 +212,7 @@ export function createConnection(deps: ConnectionDeps): Connection {
   function open(): void {
     if (code === null) return;
     const mine = ++generation;
+    identified = false;
     const url = `${deps.endpoints.ws}/rooms/${encodeURIComponent(code)}/ws`;
     socket = deps.openSocket(url, {
       onOpen() {

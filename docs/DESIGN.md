@@ -27,17 +27,24 @@ ouvrant les outils de développement.
 | Rythme | Temps réel | C'est l'expérience Loup-Garou ; l'asynchrone est un autre jeu |
 | Identité | Pseudo + code de partie, compte optionnel | Chaque formulaire coûte des joueurs |
 | Rôles | Les 7 classiques, nommés par arcane | Règles éprouvées, équilibrage connu |
-| Extension | Les 15 arcanes restants | Le jeu grandit sans se réinventer |
+| Extension | Les 15 arcanes restants, attribués : 22 sur 22, disponibles hors compositions par défaut | Le jeu grandit sans se réinventer |
 | Langues | FR + EN dès le départ | L'i18n ne se rétrofitte pas sans douleur |
 | Débat | Chat intégré, vocal externe toléré | Le chat permet de jouer entre inconnus |
 | Langage | TypeScript partout | Une machine à états à 7 rôles est un nid à bugs |
-| Hébergement | VPS | WebSockets : un process Node permanent est requis |
+| Interface | Preact + Vite, application statique | L'écran change à chaque message du serveur : il faut un rendu réactif, sans la lourdeur d'un gros framework |
+| Hébergement | Cloudflare Workers + Durable Objects, client sur Cloudflare Pages | Gratuit, et un salon = un objet dont l'état est sauvegardé : un redéploiement n'interrompt plus les parties |
 | Déconnexion | Reconnexion complète | C'est un choix d'architecture, pas une option |
 
-> **Note de révision du 06/12/2026 — à valider par le mainteneur.** La ligne « Hébergement » ci-dessus
-> est la décision d'origine et n'est pas modifiée. Une autre cible est proposée : Cloudflare
-> Workers + Durable Objects (plan gratuit), Node restant utilisable en local et sur un VPS.
-> Raisons, limites et marche à suivre : [DEPLOY.md](DEPLOY.md).
+> **Révision du 06/12/2026.** La décision d'origine pour l'hébergement était un VPS (un process
+> Node permanent, puisque les WebSockets l'exigent). Elle est remplacée par Cloudflare Workers +
+> Durable Objects ; l'adaptateur Node reste pour le développement local et comme repli sur un VPS.
+> Conséquence : l'état d'une partie en cours est sauvegardé dans son Durable Object, ce qui
+> dépasse ce que la section « Ce qui est persisté » ci-dessous prévoyait. Raisons, limites et
+> marche à suivre : [DEPLOY.md](DEPLOY.md).
+
+> **Révision du 14/12/2026.** Les décisions v1 annonçaient Svelte 5 + Vite pour l'interface.
+> Preact + Vite est retenu à la place : le client web était déjà construit et testé avec Preact
+> (voir [ARCHITECTURE.md](ARCHITECTURE.md)).
 
 ### Les deux décisions qui engagent le plus
 

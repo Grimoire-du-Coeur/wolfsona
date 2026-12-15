@@ -8,6 +8,7 @@ const lobby = {
   status: 'lobby',
   hostId: 'p1',
   players: [{ id: 'p1', name: 'Alice', connected: true, isHost: true }],
+  roles: null,
   minPlayers: 6,
   maxPlayers: 12,
 };
@@ -29,6 +30,40 @@ describe('parseServerMessage : trames valides', () => {
 
   it('lobby', () => {
     expect(parse(lobby)).toEqual(lobby);
+  });
+
+  it('lobby avec composition et bornes de la configuration', () => {
+    const custom = { ...lobby, roles: ['FOOL', 'MOON'], minPlayers: 4, maxPlayers: 18 };
+    expect(parse(custom)).toEqual(custom);
+  });
+
+  it('summary avec camp', () => {
+    for (const camp of ['wolves', null]) {
+      const view = makeView({ players: [{ id: 'p1', alive: false, role: 'FOOL', camp }] as never });
+      expect(parse({ type: 'state', view, deadline: null, now: 1 })).toMatchObject({ view });
+    }
+  });
+
+  it('gagnants hangedMan et devil', () => {
+    for (const winner of ['hangedMan', 'devil']) {
+      const view = makeView({ winner } as never);
+      expect(parse({ type: 'state', view, deadline: null, now: 1 })).toMatchObject({ view });
+    }
+  });
+
+  it('nouveaux événements', () => {
+    const events = [
+      { kind: 'revived', player: 'p2' },
+      { kind: 'fortune', power: 'MOON' },
+      { kind: 'attackSurvived', player: 'p2' },
+      { kind: 'composition', roles: ['FOOL', 'MOON'] },
+      { kind: 'verdict', player: 'p2', just: true, wolfVote: false },
+      { kind: 'roleRevealed', player: 'p2', role: 'FOOL' },
+      { kind: 'converted', camp: 'wolves' },
+      { kind: 'sentenceLifted', player: 'p2' },
+    ];
+    const view = makeView({ events } as never);
+    expect(parse({ type: 'state', view, deadline: null, now: 1 })).toMatchObject({ view });
   });
 
   it('state, avec échéance ou sans', () => {
@@ -120,6 +155,9 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
     ['lobby sans joueurs', JSON.stringify({ ...lobby, players: undefined })],
     ['lobby joueur invalide', JSON.stringify({ ...lobby, players: [{ id: 'p1' }] })],
     ['lobby sans bornes', JSON.stringify({ ...lobby, minPlayers: 'six' })],
+    ['lobby sans roles', JSON.stringify({ ...lobby, roles: undefined })],
+    ['lobby roles non tableau', JSON.stringify({ ...lobby, roles: 'FOOL' })],
+    ['lobby roles inconnu', JSON.stringify({ ...lobby, roles: ['FOOL', 'DRAGON'] })],
     ['lobby sans code', JSON.stringify({ ...lobby, code: 4 })],
     ['state sans now', JSON.stringify({ type: 'state', view, deadline: null })],
     ['state échéance invalide', JSON.stringify({ type: 'state', view, deadline: 'x', now: 1 })],
@@ -148,7 +186,7 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
     ['phase inconnue', { phase: 'aube' }],
     ['yourTurn mal typé', { yourTurn: 'oui' }],
     ['players non tableau', { players: {} }],
-    ['joueur invalide', { players: [{ id: 'p1', alive: true, role: 'DRAGON' }] }],
+    ['joueur invalide', { players: [{ id: 'p1', alive: true, role: 'DRAGON', camp: null }] }],
     ['joueur non objet', { players: [3] }],
     ['events non tableau', { events: null }],
     ['événement inconnu', { events: [{ kind: 'inconnu' }] }],
@@ -162,8 +200,19 @@ describe('parseServerMessage : trames ignorées sans exception', () => {
     ['glimpse mal formé', { events: [{ kind: 'glimpse' }] }],
     ['wolvesChoice mal formé', { events: [{ kind: 'wolvesChoice', target: 3 }] }],
     ['gameOver mal formé', { events: [{ kind: 'gameOver', winner: 'x' }] }],
-    ['pendingDeathAction mal typé', { pendingDeathAction: 3 }],
+    ['revived mal formé', { events: [{ kind: 'revived' }] }],
+    ['fortune mal formé', { events: [{ kind: 'fortune', power: 'DRAGON' }] }],
+    ['attackSurvived mal formé', { events: [{ kind: 'attackSurvived', player: 3 }] }],
+    ['composition mal formé', { events: [{ kind: 'composition', roles: ['FOOL', 'X'] }] }],
+    ['composition non tableau', { events: [{ kind: 'composition', roles: 'FOOL' }] }],
+    ['verdict mal formé', { events: [{ kind: 'verdict', player: 'p1', just: 1, wolfVote: true }] }],
+    ['roleRevealed mal formé', { events: [{ kind: 'roleRevealed', player: 'p1', role: 'X' }] }],
+    ['converted mal formé', { events: [{ kind: 'converted', camp: 'x' }] }],
+    ['sentenceLifted mal formé', { events: [{ kind: 'sentenceLifted' }] }],
+    ['camp invalide', { players: [{ id: 'p1', alive: true, role: null, camp: 'x' }] }],
+    ['camp absent', { players: [{ id: 'p1', alive: true, role: null }] }],
     ['winner inconnu', { winner: 'tous' }],
+    ['pendingDeathAction mal typé', { pendingDeathAction: 3 }],
     ['attacks mal typé', { attacks: [1] }],
     ['votes mal typés', { votes: { p1: 3 } }],
     ['votes non objet', { votes: [] }],

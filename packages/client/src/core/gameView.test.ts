@@ -23,11 +23,11 @@ import {
 import { makeLobby, makeView, stateWith, viewAs } from './fixtures.js';
 
 const six = [
-  { id: 'p1', alive: true, role: 'MOON' as const },
-  { id: 'p2', alive: true, role: 'MOON' as const },
-  { id: 'p3', alive: true, role: null },
-  { id: 'p4', alive: false, role: 'DEATH' as const },
-  { id: 'p5', alive: true, role: null },
+  { id: 'p1', alive: true, role: 'MOON' as const, camp: null },
+  { id: 'p2', alive: true, role: 'MOON' as const, camp: null },
+  { id: 'p3', alive: true, role: null, camp: null },
+  { id: 'p4', alive: false, role: 'DEATH' as const, camp: null },
+  { id: 'p5', alive: true, role: null, camp: null },
 ];
 
 describe('themeOf', () => {
@@ -120,6 +120,17 @@ describe('playerRows', () => {
     expect(rows[3]).toMatchObject({ alive: false, role: 'DEATH' });
     expect(rows[4]?.name).toBe('un joueur inconnu');
   });
+  it('un joueur au rôle public n’est pas un allié, un loup allié l’est toujours', () => {
+    const view = viewAs('MOON', {
+      players: six,
+      events: [{ kind: 'roleRevealed', player: 'p5', role: 'EMPEROR' }],
+    });
+    const players = view.players.map((p) =>
+      p.id === 'p5' ? { ...p, role: 'EMPEROR' as const } : p,
+    );
+    const rows = playerRows(state, { ...view, players });
+    expect(rows.map((r) => r.relation)).toEqual([null, 'ally', null, null, null]);
+  });
   it('liés par soi : amoureux même sans rôle révélé ; fin de partie : plus d’alliés', () => {
     const view = viewAs('LOVERS', {
       players: six,
@@ -139,11 +150,11 @@ describe('playerRows', () => {
 
 describe('votes', () => {
   const players = [
-    { id: 'p1', alive: true, role: null },
-    { id: 'p2', alive: true, role: null },
-    { id: 'p3', alive: true, role: null },
-    { id: 'p4', alive: true, role: null },
-    { id: 'p5', alive: false, role: null },
+    { id: 'p1', alive: true, role: null, camp: null },
+    { id: 'p2', alive: true, role: null, camp: null },
+    { id: 'p3', alive: true, role: null, camp: null },
+    { id: 'p4', alive: true, role: null, camp: null },
+    { id: 'p5', alive: false, role: null, camp: null },
   ];
   it('null hors du jour', () => {
     expect(voteTally(makeView({ votes: null }))).toBeNull();
@@ -220,6 +231,10 @@ describe('actionChoice', () => {
       options: ['save'],
     });
     expect(actionChoice({ kind: 'night', targets: [] })).toEqual({ targets: [], options: [] });
+    expect(actionChoice({ kind: 'day', targets: [], options: ['annul'] })).toEqual({
+      targets: [],
+      options: ['annul'],
+    });
     expect(actionChoice({ kind: 'deathAction', targets: ['p3'] })).toEqual({
       targets: ['p3'],
       options: [],
@@ -231,6 +246,12 @@ describe('actionState', () => {
   it('invite quand c’est le tour', () => {
     expect(actionState(viewAs('MOON', { phase: 'night', yourTurn: true })).kind).toBe('prompt');
     expect(actionState(makeView({ phase: 'day', yourTurn: true })).kind).toBe('prompt');
+  });
+  it('nouveau rôle de nuit : invite ; Empereur la nuit : endormi', () => {
+    expect(actionState(viewAs('MAGICIAN', { phase: 'night', yourTurn: true })).kind).toBe('prompt');
+    expect(actionState(viewAs('EMPEROR', { phase: 'night', yourTurn: false }))).toEqual({
+      kind: 'asleep',
+    });
   });
   it('dernier souffle : attente des autres ; le tireur a son invite', () => {
     expect(

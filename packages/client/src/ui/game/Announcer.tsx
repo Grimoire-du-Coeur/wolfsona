@@ -21,7 +21,7 @@ export function Announcer(props: { readonly view: PlayerView }) {
     const lines = [
       ...announcementsFor(before, view).map((a) => formatAnnouncement(state.locale, a)),
       ...spokenEvents(view.events, before.events.length).map((e) =>
-        formatEvent(state.locale, e, state.lobby),
+        formatEvent(state.locale, e, state.lobby, view.you.id),
       ),
     ];
     // Une même phrase n'est lue qu'une fois (ex. mort du joueur : annonce + journal).

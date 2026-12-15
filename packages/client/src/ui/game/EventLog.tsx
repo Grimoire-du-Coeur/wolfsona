@@ -31,7 +31,7 @@ export function EventLog(props: { readonly view: PlayerView; readonly freshFrom:
               return (
                 <li key={index} class={fresh ? 'log__item log__item--new' : 'log__item'}>
                   {fresh ? <span class="tag tag--new">{t('log.new')}</span> : null}
-                  <span>{formatEvent(state.locale, event, state.lobby)}</span>
+                  <span>{formatEvent(state.locale, event, state.lobby, props.view.you.id)}</span>
                 </li>
               );
             })}

@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "./packages/shared" },
+    { "path": "./packages/shared/scripts" },
     { "path": "./packages/server" },
     { "path": "./packages/server/worker" },
     { "path": "./packages/client" }

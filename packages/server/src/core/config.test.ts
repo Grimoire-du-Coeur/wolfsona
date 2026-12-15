@@ -90,6 +90,20 @@ describe('readServerConfig', () => {
   });
 });
 
+describe('TRUST_PROXY', () => {
+  it('est faux par défaut, vrai seulement pour « true »', () => {
+    const trust = (env: Record<string, string>) => {
+      const result = readServerConfig(env);
+      return result.ok && result.config.trustProxy;
+    };
+    expect(trust({})).toBe(false);
+    expect(trust({ TRUST_PROXY: 'true' })).toBe(true);
+    expect(trust({ TRUST_PROXY: ' true ' })).toBe(true);
+    expect(trust({ TRUST_PROXY: '1' })).toBe(false);
+    expect(trust({ TRUST_PROXY: 'false' })).toBe(false);
+  });
+});
+
 describe('isOriginAllowed', () => {
   const allowed = ['https://a.example'];
   it('compare l’origine exactement', () => {

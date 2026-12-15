@@ -7,7 +7,7 @@ import type {
   ProtocolErrorCode,
   ServerMessage,
 } from '@wolfsona/protocol';
-import type { Locale, PlayerId, PlayerView } from '@wolfsona/shared';
+import type { Locale, PlayerId, PlayerView, RoleId } from '@wolfsona/shared';
 
 export type ConnectionState = 'connected' | 'reconnecting' | 'offline';
 
@@ -22,6 +22,8 @@ export interface LobbyInfo {
   readonly status: 'lobby' | 'playing' | 'ended';
   readonly hostId: PlayerId;
   readonly players: readonly LobbyPlayer[];
+  /** Composition choisie par l'hôte (triée par le serveur), `null` = composition par défaut. */
+  readonly roles: readonly RoleId[] | null;
   readonly minPlayers: number;
   readonly maxPlayers: number;
 }
@@ -117,6 +119,7 @@ function reduceMessage(state: ClientState, message: ServerMessage, at: number): 
         status: message.status,
         hostId: message.hostId,
         players: message.players,
+        roles: message.roles,
         minPlayers: message.minPlayers,
         maxPlayers: message.maxPlayers,
       };

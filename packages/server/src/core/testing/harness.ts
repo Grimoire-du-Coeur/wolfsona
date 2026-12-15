@@ -72,12 +72,21 @@ export class MemoryStorage implements RoomStorage {
 export class MemoryScheduler implements Scheduler {
   /** Tous les appels, dans l'ordre. */
   readonly calls: (number | null)[] = [];
+  /** Échoue au prochain appel seulement. */
   failNext = false;
+  /** Échoue aux `failures` prochains appels (décompté à chaque échec). */
+  failures = 0;
+  /** Échoue à tous les appels tant qu'il est vrai. */
+  failAlways = false;
+  /** Nombre total d'appels reçus, échecs compris. */
+  attempts = 0;
   get current(): number | null | undefined {
     return this.calls.at(-1);
   }
   setWake(at: number | null): void {
-    if (this.failNext) {
+    this.attempts++;
+    if (this.failAlways || this.failures > 0 || this.failNext) {
+      if (this.failures > 0) this.failures--;
       this.failNext = false;
       throw new Error('setWake');
     }
@@ -405,6 +414,10 @@ function nightAction(
     }
     case 'PRIESTESS':
       return night(first === undefined ? [] : [first]);
+    case 'EMPRESS':
+    case 'HIEROPHANT':
+    case 'DEVIL':
+      return night(first === undefined ? [] : [first]);
     case 'HERMIT':
       return night([], rng() < 0.7 ? ['peek'] : []);
     case 'LOVERS': {
@@ -424,8 +437,29 @@ function nightAction(
       const poison = view.you.roleState['poisonUsed'] !== true && rng() < 0.15 ? first : undefined;
       return night(poison === undefined ? [] : [poison], save ? ['save'] : []);
     }
+    case 'SUN':
+      return night([]);
+    case 'MAGICIAN': {
+      const target = pick(
+        rng,
+        view.players.filter((p) => p.alive),
+      )?.id;
+      return night(target === undefined ? [] : [target]);
+    }
+    case 'FORTUNE':
+      return night(first === undefined ? [] : [first]);
+    case 'JUDGEMENT':
+      return night([]);
     case 'FOOL':
+    case 'EMPEROR':
+    case 'TEMPERANCE':
     case 'TOWER':
+    case 'CHARIOT':
+    case 'STRENGTH':
+    case 'WORLD':
+    case 'JUSTICE':
+    case 'STAR':
+    case 'HANGED_MAN':
       return null;
   }
 }
@@ -527,4 +561,27 @@ export async function everyoneVotes(rig: Rig, target: Client | undefined): Promi
       action: { kind: 'vote', target: self ? null : (target?.playerId ?? null) },
     });
   }
+}
+
+// ── Choix des rôles par l'hôte ────────────────────────────────────────────────────
+
+/** Composition de 6 avec de nouveaux arcanes : un loup (La Lune), La Tempérance, L'Empereur, Le Diable. */
+export const ROLES_6_NEW: readonly RoleId[] = [
+  'MOON',
+  'TEMPERANCE',
+  'EMPEROR',
+  'DEVIL',
+  'FOOL',
+  'FOOL',
+];
+
+/** Le client envoie `setRoles` (liste libre : des identifiants invalides servent aux tests de refus). */
+export async function setRoles(
+  client: Client,
+  roles: readonly string[] | null,
+  ref?: string,
+): Promise<void> {
+  await client.send(
+    ref === undefined ? { type: 'setRoles', roles } : { type: 'setRoles', roles, ref },
+  );
 }

@@ -4,7 +4,8 @@ import type { FetchPort } from './ports.js';
 import type { ServerEndpoints } from './config.js';
 
 /** Codes HTTP seulement (jamais dans `error`/`closed`), plus la panne réseau côté client. */
-export type ApiErrorCode = ProtocolErrorCode | 'METHOD_NOT_ALLOWED' | 'NOT_FOUND' | 'NETWORK';
+export type ApiErrorCode =
+  ProtocolErrorCode | 'METHOD_NOT_ALLOWED' | 'NOT_FOUND' | 'FORBIDDEN' | 'RATE_LIMITED' | 'NETWORK';
 
 export type ApiResult<T> =
   ({ readonly ok: true } & T) | { readonly ok: false; readonly code: ApiErrorCode };
@@ -25,7 +26,12 @@ export function normalizeCode(raw: string): string {
   return raw.replace(/\s+/g, '').toUpperCase();
 }
 
-const KNOWN_API_CODES: ReadonlySet<string> = new Set(['METHOD_NOT_ALLOWED', 'NOT_FOUND']);
+const KNOWN_API_CODES: ReadonlySet<string> = new Set([
+  'METHOD_NOT_ALLOWED',
+  'NOT_FOUND',
+  'FORBIDDEN',
+  'RATE_LIMITED',
+]);
 
 function errorCodeOf(body: unknown, status: number): ApiErrorCode {
   const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : null;

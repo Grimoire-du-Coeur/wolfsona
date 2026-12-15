@@ -16,7 +16,13 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['packages/*/src/**/*.test.ts', 'packages/server/worker/**/*.test.ts'],
+    // Les tests de l'outil de simulation (packages/shared/scripts) tournent, mais l'outil n'est pas
+    // livré : il reste hors de coverage.include et des seuils.
+    include: [
+      'packages/*/src/**/*.test.ts',
+      'packages/server/worker/**/*.test.ts',
+      'packages/shared/scripts/**/*.test.ts',
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
@@ -34,6 +40,9 @@ export default defineConfig({
         'packages/client/src/main.tsx',
         'packages/client/vite.config.ts',
         'packages/client/vite-plugin-*.ts',
+        // Point d'entrée du script des bots (arguments, signaux, sortie du processus) : comme
+        // `**/index.ts`, il n'est vérifié que de bout en bout.
+        'packages/server/src/bots/cli.ts',
       ],
       // Le moteur de règles est pur : il n'y a aucune excuse pour ne pas le couvrir.
       thresholds: {

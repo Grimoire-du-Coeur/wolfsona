@@ -34,6 +34,24 @@ describe('createRoom', () => {
     expect(calls).toEqual(['POST http://srv.test:3000/rooms']);
   });
 
+  it('429 RATE_LIMITED et 403 FORBIDDEN gardent leur code', async () => {
+    expect(await createRoom(deps(429, { code: 'RATE_LIMITED' }))).toEqual({
+      ok: false,
+      code: 'RATE_LIMITED',
+    });
+    expect(await createRoom(deps(403, { code: 'FORBIDDEN' }))).toEqual({
+      ok: false,
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it('un code inconnu devient INTERNAL', async () => {
+    expect(await createRoom(deps(400, { code: 'WHATEVER' }))).toEqual({
+      ok: false,
+      code: 'INTERNAL',
+    });
+  });
+
   it('503 INTERNAL', async () => {
     expect(await createRoom(deps(503, { code: 'INTERNAL' }))).toEqual({
       ok: false,

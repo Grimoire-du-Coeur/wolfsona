@@ -1,6 +1,13 @@
 // Table de PRÉSENTATION des formulaires d'action : combien de cibles, quelles options, passer
 // ou non. Elle ne décide de rien : le serveur valide chaque action (vérifié contre
 // packages/shared/src/handlers.ts). Le client se contente de proposer.
+//
+// Arcanes limités dans ce client : les 22 rôles s'affichent et leurs actions simples (0..1 cible)
+// sont proposées, mais les pouvoirs à options ou à réserve spéciale ne sont pas pilotés ici.
+// - Sans formulaire : L'Empereur, Le Chariot, La Justice, La Force, Le Pendu, Le Monde et
+//   La Tempérance (pas d'action de nuit ; le pouvoir de jour de La Tempérance n'a pas d'interface).
+// - Le Jugement : son vrai choix vise un joueur MORT, que les candidats (vivants) ne listent pas.
+//   Il n'a donc que Valider / Passer, sans liste, jusqu'à la gestion du réservoir de cibles.
 import type { ClientAction } from '@wolfsona/protocol';
 import type { PlayerId, PlayerView, RoleId } from '@wolfsona/shared';
 
@@ -27,6 +34,18 @@ export interface RoleForms {
 }
 
 const NONE: RoleForms = { night: null, death: null };
+
+/** Action 0..1 cible, passer permis, sans option. */
+function optional(allowSelf: boolean): ActionForm {
+  return {
+    minTargets: 0,
+    maxTargets: 1,
+    options: [],
+    allowSelf,
+    canPass: true,
+    excludeSameRole: false,
+  };
+}
 
 export const ROLE_FORMS: Readonly<Record<RoleId, RoleForms>> = {
   FOOL: NONE,
@@ -95,6 +114,31 @@ export const ROLE_FORMS: Readonly<Record<RoleId, RoleForms>> = {
       canPass: true,
       excludeSameRole: false,
     },
+  },
+  EMPEROR: NONE,
+  CHARIOT: NONE,
+  JUSTICE: NONE,
+  STRENGTH: NONE,
+  HANGED_MAN: NONE,
+  WORLD: NONE,
+  TEMPERANCE: NONE,
+  MAGICIAN: { night: optional(true), death: null },
+  EMPRESS: { night: optional(true), death: null },
+  HIEROPHANT: { night: optional(false), death: null },
+  FORTUNE: { night: optional(false), death: null },
+  DEVIL: { night: optional(false), death: null },
+  SUN: { night: optional(false), death: null },
+  STAR: { night: null, death: optional(false) },
+  JUDGEMENT: {
+    night: {
+      minTargets: 0,
+      maxTargets: 0,
+      options: [],
+      allowSelf: false,
+      canPass: true,
+      excludeSameRole: false,
+    },
+    death: null,
   },
 };
 
