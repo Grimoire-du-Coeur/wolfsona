@@ -1,0 +1,137 @@
+/* Composition de la partie : lecture pour tous, éditeur pour l'hôte. Jetons uniquement. */
+.roles,
+.roles-editor {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.roles__title {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.roles__source,
+.roles__note {
+  max-width: var(--measure);
+  color: var(--fg-2);
+}
+
+.roles__group,
+.roles-editor__group {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.roles__camp {
+  padding: 0;
+  font-size: var(--fs-md);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.roles__list,
+.roles-editor__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roles__item,
+.roles-editor__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.roles__item {
+  min-height: var(--tap);
+}
+
+.roles-editor__row {
+  padding-block: var(--space-1);
+}
+
+.roles__numeral {
+  min-width: 3.5ch;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.roles__name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.roles__qty,
+.roles-editor__count {
+  min-width: 3ch;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.roles-editor__stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.roles-editor__step {
+  padding-inline: var(--space-3);
+  font-size: var(--fs-lg);
+  line-height: 1;
+}
+
+.roles-editor__step[aria-disabled='true'],
+.roles-editor .btn[aria-disabled='true'] {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--fg-2);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.roles-editor__reason {
+  flex: 1 0 100%;
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+}
+
+.roles-editor__total {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 700;
+}
+
+.roles-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.roles-editor__error {
+  flex: 1 0 100%;
+  min-width: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roles-editor .btn {
+    transition: none;
+  }
+}

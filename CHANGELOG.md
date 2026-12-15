@@ -7,6 +7,13 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Client : l'hôte compose la partie au salon d'attente. Éditeur d'arcanes avec + et -, brouillon
+  local envoyé explicitement par « Annoncer la composition » (message `setRoles`), bouton
+  « Composition par défaut » (`setRoles` avec `null`), onglet « Arcanes » où tout le monde voit la
+  composition annoncée, « Lancer » indisponible tant que le brouillon n'est pas annoncé ou que le
+  nombre de rôles diffère de celui des connectés (pas de bot, pas de siège vide). Choix de
+  présentation à valider par le mainteneur : voir `docs/ENGINE.md`, section « Ce que le client ne
+  décide pas ».
 - Déploiement : workflow `.github/workflows/deploy.yml` déclenché par un tag `v*` (ou à la main),
   smoke test `npm run smoke --workspace @wolfsona/server`, et dans `docs/DEPLOY.md` les sections
   « Premier déploiement », « Vérifications manuelles » et « Retour arrière ».

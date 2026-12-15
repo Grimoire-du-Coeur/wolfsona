@@ -58,6 +58,8 @@ export interface ClientState {
   readonly closedCode: ProtocolErrorCode | null;
   readonly pendingChoice: PendingChoice | null;
   readonly locale: Locale;
+  /** Brouillon de composition de l'hôte, pas encore envoyé ; `null` = pas de brouillon. */
+  readonly rolesDraft: readonly RoleId[] | null;
   /** Code à préremplir dans le formulaire d'accueil (jeton refusé, session terminée). */
   readonly prefillCode: string | null;
 }
@@ -71,6 +73,7 @@ export type ClientEvent =
   | { readonly type: 'toForm'; readonly code: string | null }
   | { readonly type: 'choiceSent'; readonly choice: PendingChoice }
   | { readonly type: 'clearError' }
+  | { readonly type: 'draftSet'; readonly roles: readonly RoleId[] | null }
   | { readonly type: 'setLocale'; readonly locale: Locale };
 
 export function initialState(locale: Locale = 'fr'): ClientState {
@@ -86,6 +89,7 @@ export function initialState(locale: Locale = 'fr'): ClientState {
     closedCode: null,
     pendingChoice: null,
     locale,
+    rolesDraft: null,
     prefillCode: null,
   };
 }
@@ -93,6 +97,18 @@ export function initialState(locale: Locale = 'fr'): ClientState {
 /** Ajoute les messages inconnus (par `id`), en gardant l'ordre d'arrivée. */
 function appendChat(chat: readonly ChatMessage[], message: ChatMessage): readonly ChatMessage[] {
   return chat.some((m) => m.id === message.id) ? chat : [...chat, message];
+}
+
+function sameRoles(a: readonly RoleId[] | null, b: readonly RoleId[] | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+/** Le brouillon ne survit ni à un nouveau choix serveur, ni à la fin du salon, ni à la perte du rôle d'hôte. */
+function keepDraft(state: ClientState, lobby: LobbyInfo): readonly RoleId[] | null {
+  const host = state.session !== null && lobby.hostId === state.session.playerId;
+  const changed = state.lobby !== null && !sameRoles(state.lobby.roles, lobby.roles);
+  return lobby.status !== 'lobby' || !host || changed ? null : state.rolesDraft;
 }
 
 /** Le choix mémorisé ne survit ni à la fin du tour, ni à un changement de manche ou de phase. */
@@ -123,11 +139,12 @@ function reduceMessage(state: ClientState, message: ServerMessage, at: number): 
         minPlayers: message.minPlayers,
         maxPlayers: message.maxPlayers,
       };
+      const rolesDraft = keepDraft(state, lobby);
       // Nouvelle partie (playAgain) : la vue de la précédente ne doit pas rester affichée.
       if (message.status === 'lobby' && state.view !== null) {
-        return { ...state, lobby, view: null, deadline: null, pendingChoice: null };
+        return { ...state, lobby, rolesDraft, view: null, deadline: null, pendingChoice: null };
       }
-      return { ...state, lobby };
+      return { ...state, lobby, rolesDraft };
     }
     case 'state':
       return {
@@ -181,6 +198,8 @@ export function reduce(state: ClientState, event: ClientEvent): ClientState {
       return { ...state, pendingChoice: event.choice };
     case 'clearError':
       return { ...state, lastError: null };
+    case 'draftSet':
+      return { ...state, rolesDraft: event.roles };
     case 'setLocale':
       return { ...state, locale: event.locale };
   }
