@@ -67,6 +67,11 @@ export interface Controller {
   kick(playerId: string): boolean;
   /** Envoie une action de jeu ; mémorise le choix (« envoyé, modifiable »). */
   submitAction(kind: PromptKind, action: ClientAction): boolean;
+  /**
+   * Envoie le pouvoir de jour (Tempérance). Rien n'est mémorisé : le choix du vote reste affiché,
+   * et la déclaration revient par `roleState` dans la vue suivante.
+   */
+  submitDayPower(action: ClientAction): boolean;
   playAgain(): boolean;
   sendChat(text: string, channel: ChatChannel): boolean;
   /** Le joueur a-t-il déjà accusé réception de son arcane dans cette salle ? */
@@ -296,6 +301,11 @@ export function createController(deps: ControllerDeps): Controller {
         choice: pendingChoiceOf(kind, targets, options, ref, view),
       });
       return true;
+    },
+    submitDayPower(action) {
+      if (store.getState().view === null) return false;
+      store.dispatch({ type: 'clearError' });
+      return connection.sendAction(action) !== null;
     },
     playAgain() {
       store.dispatch({ type: 'clearError' });

@@ -15,6 +15,8 @@ export interface ArcanaCardProps {
   readonly role: RoleId;
   /** `large` : révélation de son rôle, avec description ; `thumb` : vignette (rôle d'un mort). */
   readonly variant: 'large' | 'thumb';
+  /** Camp affiché (allégeance connue, ex. converti) ; par défaut, le camp du rôle. */
+  readonly camp?: Camp | null;
 }
 
 /**
@@ -27,6 +29,7 @@ export function ArcanaCard(props: ArcanaCardProps) {
   const t = useT();
   const { role, variant } = props;
   const definition = ROLES[role];
+  const camp = props.camp ?? definition.camp;
   const url = roleArcanaUrl(role);
   const [loaded, setLoaded] = useState(false);
 
@@ -47,10 +50,10 @@ export function ArcanaCard(props: ArcanaCardProps) {
   }, [url]);
 
   return (
-    <article class={`card card--${variant} card--${definition.camp}`}>
+    <article class={`card card--${variant} card--${camp}`}>
       <header class="card__top">
         <span class="card__numeral">{ARCANA[definition.arcana].numeral}</span>
-        <span class={`camp camp--${definition.camp}`}>{t(CAMP_LABELS[definition.camp])}</span>
+        <span class={`camp camp--${camp}`}>{t(CAMP_LABELS[camp])}</span>
       </header>
       <div class="card__art">
         <span class="card__ghost" aria-hidden="true">

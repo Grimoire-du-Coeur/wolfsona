@@ -1,0 +1,37 @@
+/* game-action.css : Zone d'action et pouvoir du jour.
+   Feuille réservée aux règles des lots d'UI suivants ; importée après game.css. */
+
+/* Cible bloquée : la raison écrite suit la case, jamais la couleur seule. */
+.action__target {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.action__reason--state {
+  font-weight: 700;
+}
+
+.action__targets:disabled .choice__label {
+  border-style: dashed;
+  border-color: var(--fg-2);
+  color: var(--fg-2);
+}
+
+/* Pouvoir du jour : même langage que la zone d'action, séparé du vote par un filet. */
+.daypower {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--hairline);
+}
+
+.daypower .btn {
+  justify-self: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.daypower__status {
+  font-weight: 700;
+}

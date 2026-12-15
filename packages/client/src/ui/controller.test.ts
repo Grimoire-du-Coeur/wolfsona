@@ -212,6 +212,48 @@ describe('envois', () => {
   });
 });
 
+describe('pouvoir de jour', () => {
+  const view = {
+    you: { id: 'p1', role: 'TEMPERANCE', alive: true, roleState: {} },
+    round: 1,
+    phase: 'day',
+    yourTurn: true,
+    players: [
+      { id: 'p1', alive: true, role: 'TEMPERANCE', camp: 'village' },
+      { id: 'p2', alive: true, role: null, camp: null },
+    ],
+    votes: {},
+    attacks: null,
+    allyChoices: null,
+    pendingDeathAction: null,
+    winner: null,
+    events: [],
+  };
+  const dayAction = { kind: 'day', targets: [], options: ['annul'] } as const;
+
+  it('sans vue ou hors connexion : rien ne part', () => {
+    const t = setup({ search: '?code=ABCDE', stored: { [sessionKey('ABCDE')]: token } });
+    expect(t.controller.submitDayPower(dayAction)).toBe(false);
+    t.controller.start();
+    t.last().handlers.onOpen();
+    expect(t.controller.submitDayPower(dayAction)).toBe(false);
+  });
+
+  it('envoie l’action day sans toucher au choix mémorisé du vote', () => {
+    const t = setup({ search: '?code=ABCDE', stored: { [sessionKey('ABCDE')]: token } });
+    t.controller.start();
+    t.last().handlers.onOpen();
+    t.last().receive(welcome);
+    t.last().receive({ type: 'state', view, deadline: null, now: 1000 });
+    expect(t.controller.submitAction('vote', { kind: 'vote', target: 'p2' })).toBe(true);
+    const vote = t.controller.getSnapshot().state.pendingChoice;
+    expect(vote?.kind).toBe('vote');
+    expect(t.controller.submitDayPower(dayAction)).toBe(true);
+    expect(t.last().sent.at(-1)).toMatchObject({ type: 'action', action: dayAction });
+    expect(t.controller.getSnapshot().state.pendingChoice).toBe(vote);
+  });
+});
+
 describe('accusé de révélation', () => {
   it('est mémorisé pour le joueur de la salle, absent sans session', () => {
     const t = setup({ search: '?code=ABCDE', stored: { [sessionKey('ABCDE')]: token } });

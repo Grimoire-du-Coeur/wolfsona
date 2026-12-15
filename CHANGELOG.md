@@ -10,6 +10,11 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 - Déploiement : workflow `.github/workflows/deploy.yml` déclenché par un tag `v*` (ou à la main),
   smoke test `npm run smoke --workspace @wolfsona/server`, et dans `docs/DEPLOY.md` les sections
   « Premier déploiement », « Vérifications manuelles » et « Retour arrière ».
+- Le client web joue les 22 arcanes : formulaires d'action par rôle (nuit, pouvoir de mort,
+  pouvoir de jour de Tempérance envoyé par l'action `day`), Le Jugement cible un joueur mort, les
+  17 événements de la vue, camp d'allégeance et conversion, fins solitaires (Le Pendu, Le Diable)
+  et vote pondéré (L'Empereur). Choix de présentation à valider dans `docs/ENGINE.md`, section
+  « Ce que le client ne décide pas ».
 - Client web (`@wolfsona/client`, Vite + Preact) : accueil (créer ou rejoindre avec pseudo et code,
   lien d'invitation `/?code=`), salon d'attente, révélation du rôle, nuit, aube et jour, vote,
   pouvoir de mort de La Tour, fin de partie avec relance, chat à trois canaux, reprise de
@@ -97,6 +102,9 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 - Pseudos (#11) : caractères invisibles retirés, doublons détectés (NFKC, casse repliée).
 - `CORS_ORIGINS` du `wrangler.toml` (#11) : exemple remplacé par `https://client.invalid`, inoffensif.
 - Message d'erreur `SESSION_SECRET` (#11) : même commande de génération que `docs/DEPLOY.md`.
+- Client : la vue entière était refusée par le parseur dès qu'un nouvel événement apparaissait.
+- Client : un rôle public (L'Empereur, la cible de L'Étoile) était affiché à tort comme « allié ».
+- Client : le chat des loups était proposé au Bateleur, que le serveur en exclut.
 
 ### Modifié
 

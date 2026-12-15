@@ -84,10 +84,12 @@ describe('chat (C5)', () => {
     expect(defaultChannel(view)).toBe('wolves');
   });
 
-  it('la nuit, un camp loups hors du chat des loups (Magicien) reste en public', () => {
-    const view = viewAs('MAGICIAN', { phase: 'night' });
-    expect(channels(stateWith({ view }))).toEqual(['public:r']);
-    expect(defaultChannel(view)).toBe('public');
+  it('le Bateleur et le Diable n’ont pas le chat des loups', () => {
+    for (const role of ['MAGICIAN', 'DEVIL'] as const) {
+      const view = viewAs(role, { phase: 'night' });
+      expect(channels(stateWith({ view }))).toEqual(['public:r']);
+      expect(defaultChannel(view)).toBe('public');
+    }
   });
 
   it('un mort a le canal des morts, pas le public', () => {
@@ -119,16 +121,16 @@ describe('chat (C5)', () => {
 });
 
 describe('publicRoles', () => {
-  it('rôles révélés ou morts', () => {
+  it('rôles révélés et morts', () => {
     const view = makeView({
       events: [
         { kind: 'roleRevealed', player: 'p2', role: 'EMPEROR' },
         { kind: 'death', player: 'p3', role: 'MOON', cause: 'vote' },
-        { kind: 'phaseStarted', phase: 'day', round: 1 },
+        { kind: 'glimpse', player: 'p1' },
       ],
     });
-    expect([...publicRoles(view)].sort()).toEqual(['p2', 'p3']);
-    expect(publicRoles(makeView({ events: [] })).size).toBe(0);
+    expect([...publicRoles(view)]).toEqual(['p2', 'p3']);
+    expect(publicRoles(makeView()).size).toBe(0);
   });
 });
 

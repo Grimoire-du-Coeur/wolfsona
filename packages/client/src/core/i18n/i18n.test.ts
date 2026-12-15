@@ -1,5 +1,8 @@
-import { ARCANA, ROLES, ROLE_IDS, ROLE_TEXTS } from '@wolfsona/shared';
-import type { Camp, DeathCause, GameEvent, Winner } from '@wolfsona/shared';
+// Le test compare l'aide d'action aux gestionnaires du moteur (jamais appelés).
+// eslint-disable-next-line no-restricted-imports
+import { ARCANA, HANDLERS, ROLES, ROLE_IDS, ROLE_TEXTS } from '@wolfsona/shared';
+import type { DeathCause, GameEvent } from '@wolfsona/shared';
+import type { ActionOption } from '../actionForms.js';
 import { KNOWN_PROTOCOL_CODES, SERVER_ERROR_CODES } from '@wolfsona/protocol';
 import { describe, expect, it } from 'vitest';
 import { makeLobby } from '../fixtures.js';
@@ -7,6 +10,7 @@ import type { StoragePort } from '../ports.js';
 import { en } from './en.js';
 import { fr } from './fr.js';
 import {
+  ACTION_HELP_KEYS,
   CAMP_KEYS,
   CAUSE_KEYS,
   CHANNEL_KEYS,
@@ -18,6 +22,7 @@ import {
   LOCALE_STORAGE_KEY,
   OPTION_KEYS,
   PHASE_KEYS,
+  POWER_STATUS_KEYS,
   WINNER_KEYS,
   detectLocale,
   errorMessage,
@@ -42,6 +47,26 @@ const memory = (
     setItem: (k, v) => void data.set(k, v),
     removeItem: (k) => void data.delete(k),
   };
+};
+
+const SAMPLES: Record<GameEvent['kind'], GameEvent> = {
+  phaseStarted: { kind: 'phaseStarted', phase: 'night', round: 1 },
+  death: { kind: 'death', player: 'p2', role: 'MOON', cause: 'night' },
+  noElimination: { kind: 'noElimination' },
+  inspection: { kind: 'inspection', target: 'p2', camp: 'wolves' },
+  revived: { kind: 'revived', player: 'p2' },
+  fortune: { kind: 'fortune', power: 'SUN' },
+  linked: { kind: 'linked', players: ['p1', 'p2'] },
+  bonded: { kind: 'bonded', partner: 'p2', partnerRole: 'LOVERS' },
+  attackSurvived: { kind: 'attackSurvived', player: 'p1' },
+  glimpse: { kind: 'glimpse', player: 'p3' },
+  wolvesChoice: { kind: 'wolvesChoice', target: 'p2' },
+  composition: { kind: 'composition', roles: ['MOON', 'FOOL', 'MOON'] },
+  verdict: { kind: 'verdict', player: 'p2', just: true, wolfVote: false },
+  roleRevealed: { kind: 'roleRevealed', player: 'p2', role: 'EMPEROR' },
+  converted: { kind: 'converted', camp: 'village' },
+  sentenceLifted: { kind: 'sentenceLifted', player: 'p2' },
+  gameOver: { kind: 'gameOver', winner: 'hangedMan' },
 };
 
 describe('tables', () => {
@@ -99,7 +124,6 @@ describe('tables', () => {
   it('textes de révélation, d’aube et de connexion présents en FR et EN', () => {
     const keys: MessageKey[] = [
       'reveal.title',
-      'reveal.camp',
       'reveal.ack',
       'dawn.title',
       'dawn.nobody',
@@ -117,46 +141,87 @@ describe('tables', () => {
 
   it('chaque membre de chaque union est traduit', () => {
     const causes: DeathCause[] = ['night', 'vote', 'grief', 'ability'];
-    const winners: Winner[] = ['village', 'wolves', 'lovers', 'none', 'hangedMan', 'devil'];
-    const camps: Camp[] = ['village', 'wolves', 'solo'];
-    const kinds: GameEvent['kind'][] = [
-      'phaseStarted',
-      'death',
-      'noElimination',
-      'inspection',
-      'linked',
-      'bonded',
-      'glimpse',
-      'wolvesChoice',
-      'gameOver',
-      'revived',
-      'fortune',
-      'attackSurvived',
-      'composition',
-      'verdict',
-      'roleRevealed',
-      'converted',
-      'sentenceLifted',
-    ];
     const keys: MessageKey[] = [
-      ...kinds.map((k) => EVENT_KEYS[k]),
+      ...Object.keys(SAMPLES).map((k) => EVENT_KEYS[k as GameEvent['kind']]),
       ...causes.map((k) => CAUSE_KEYS[k]),
-      ...winners.map((k) => WINNER_KEYS[k]),
-      ...camps.map((k) => CAMP_KEYS[k]),
+      ...Object.values(WINNER_KEYS),
+      ...Object.values(CAMP_KEYS),
       ...Object.values(PHASE_KEYS),
       ...Object.values(CHANNEL_KEYS),
       ...Object.values(OPTION_KEYS),
       ...Object.values(CONNECTION_KEYS),
+      ...Object.values(POWER_STATUS_KEYS),
       ...Object.values(ERROR_KEYS),
     ];
     expect(Object.keys(PHASE_KEYS).sort()).toEqual(['day', 'deathTriggers', 'ended', 'night']);
     expect(Object.keys(CHANNEL_KEYS).sort()).toEqual(['dead', 'public', 'wolves']);
-    expect(Object.keys(OPTION_KEYS).sort()).toEqual(['peek', 'save']);
+    expect(Object.keys(OPTION_KEYS).sort()).toEqual(['annul', 'peek', 'save']);
     expect(Object.keys(CONNECTION_KEYS).sort()).toEqual(['connected', 'offline', 'reconnecting']);
     for (const key of keys) {
       expect(fr[key]).not.toBe('');
       expect(en[key]).not.toBe('');
     }
+  });
+
+  it('chaque événement, rôle, camp, vainqueur et option donne un texte complet', () => {
+    const lobby = makeLobby();
+    const texts: string[] = [];
+    for (const locale of LOCALES) {
+      for (const event of Object.values(SAMPLES)) {
+        texts.push(formatEvent(locale, event, lobby, 'p1'));
+        texts.push(formatEvent(locale, event, lobby, null));
+      }
+      for (const role of ROLE_IDS) {
+        texts.push(roleName(locale, role), roleDescription(locale, role));
+        const help = ACTION_HELP_KEYS[role];
+        const handler = HANDLERS[role];
+        const acts =
+          handler.night !== undefined || handler.onDeath !== undefined || handler.day !== undefined;
+        expect(help !== null, `${locale} ${role}`).toBe(acts);
+        if (help !== null) texts.push(t(locale, help));
+      }
+      for (const key of Object.values(CAMP_KEYS)) texts.push(t(locale, key));
+      for (const key of Object.values(WINNER_KEYS)) texts.push(t(locale, key));
+      const options: ActionOption[] = ['peek', 'save', 'annul'];
+      for (const option of options) texts.push(t(locale, OPTION_KEYS[option]));
+    }
+    for (const text of texts) {
+      expect(text.trim()).not.toBe('');
+      expect(text).not.toMatch(/\{\w+\}/);
+    }
+  });
+
+  it('les clés d’interface du socle existent en FR et en EN avec les mêmes paramètres', () => {
+    const keys: MessageKey[] = [
+      'player.public',
+      'player.converted',
+      'player.revived',
+      'game.yourCamp',
+      'game.doubleVote',
+      'game.voteWeightNote',
+      'game.weightedCount',
+      'game.pickDead',
+      'game.noDead',
+      'game.targetRepeat',
+      'game.powerLabel',
+      'game.powerLine',
+      'game.powerReady',
+      'game.powerSpent',
+      'game.powerDeclared',
+      'game.dayPowerTitle',
+      'game.dayPowerAction',
+      'game.dayPowerDeclaredNote',
+      'dawn.revived',
+      'end.soloWinner',
+      'end.camp',
+    ];
+    for (const key of keys) {
+      expect(fr[key], key).toBeTruthy();
+      expect(en[key], key).toBeTruthy();
+    }
+    expect(t('fr', 'end.soloWinner', { player: 'Alice', role: 'Le Pendu' })).toBe(
+      'Alice gagne seul : Le Pendu.',
+    );
   });
 });
 
@@ -166,6 +231,8 @@ describe('t', () => {
     expect(t('en', 'game.round', { round: 3 })).toBe('Round 3');
     expect(t('en', 'game.round', {})).toBe('Round {round}');
     expect(t('en', 'game.round')).toBe('Round {round}');
+    expect(t('fr', 'game.powerLine', { status: 'x' })).toBe('Pouvoir\u00a0: x');
+    expect(t('en', 'game.powerLine', { status: 'x' })).toBe('Power: x');
   });
 
   it('libellé générique pour un code inconnu', () => {
@@ -201,8 +268,8 @@ describe('formatDawnDeath', () => {
 
 describe('formatEvent', () => {
   const lobby = makeLobby();
-  const f = (event: GameEvent, locale: 'fr' | 'en' = 'fr') =>
-    formatEvent(locale, event, lobby, 'p1');
+  const f = (event: GameEvent, locale: 'fr' | 'en' = 'fr', self: string | null = 'p1') =>
+    formatEvent(locale, event, lobby, self);
 
   it('phrase chaque événement avec les pseudos du lobby', () => {
     expect(f({ kind: 'phaseStarted', phase: 'night', round: 2 })).toBe('Nuit 2 commence.');
@@ -281,6 +348,19 @@ describe('formatEvent', () => {
     expect(f({ kind: 'composition', roles: ['MOON', 'MOON'] }, 'en')).toContain(
       `${roleName('en', 'MOON')} ×2`,
     );
+  });
+
+  it('la composition garde l’ordre reçu', () => {
+    expect(f({ kind: 'composition', roles: ['FOOL', 'MOON'] })).toBe(
+      `Arcanes en jeu : ${roleName('fr', 'FOOL')}, ${roleName('fr', 'MOON')}.`,
+    );
+  });
+
+  it('attackSurvived sans identité propre reste neutre, et la fortune nomme le pouvoir', () => {
+    expect(f({ kind: 'attackSurvived', player: 'p1' }, 'fr', null)).toBe(
+      'Alice a résisté à l’attaque.',
+    );
+    expect(f({ kind: 'fortune', power: 'SUN' })).toContain(roleName('fr', 'SUN'));
   });
 
   it('les gagnants solitaires sont nommés', () => {
