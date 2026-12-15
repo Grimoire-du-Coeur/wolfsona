@@ -72,6 +72,9 @@ première partie de test à 7 joueurs
 ([#16](https://github.com/Grimoire-du-Coeur/wolfsona/issues/16)). Chacun tient en une ligne de
 code et peut changer sans toucher au reste.
 
+Aucun choix de règle du moteur ou du salon n'est modifié par la partie de test : chaque ligne sera
+rediscutée après elle, avec la grille de [PLAYTEST.md](PLAYTEST.md).
+
 | Situation | Choix actuel |
 |---|---|
 | Fin du vote du jour | Dès que tous les vivants ont voté, le vote est clos : plus personne ne peut changer d'avis. Idem pour l'étape des loups. |
@@ -312,6 +315,10 @@ changer sans toucher au reste (le détail numéroté est dans le commentaire en 
 | `playAgain` | Hôte seulement, partie terminée seulement. Mêmes membres (déconnectés compris) et même code ; la partie repart du salon d'attente. **Tout le chat est vidé** : on ne conserve ni messages de loups, ni messages de morts |
 | Minuteur | Une seule échéance par phase ; au `timeout`, une seule résolution, puis l'échéance est réarmée même si le moteur échoue (pas de boucle chaude) |
 | Échéance visible | Une étape de nuit n'est communiquée qu'au joueur dont c'est le tour ; publique le jour et pendant les pouvoirs de mort ; aucune en fin de partie |
+| Clients automatiques (bots) | Un bot suit le seul protocole : il doit présenter une `Origin` autorisée (ouverture du WebSocket), ne crée jamais de salon, ne choisit jamais les rôles (`setRoles`) et ne lance jamais la partie. Il joue celui des 22 rôles qui lui est distribué, y compris l'action `day` de Tempérance. Il n'est **pas** signalé comme bot aux autres joueurs. À valider : faut-il un marqueur visible ? |
+| Reprise de session | Après `resume`, l'ordre des messages est : `welcome`, `lobby`, `state` (si une partie existe), puis `chatHistory` |
+| Choix renvoyés | Un vote du jour ou un choix de nuit peut être renvoyé tant que l'étape n'est pas close : le dernier remplace le précédent |
+| Chat `dead` en fin de partie | Reste ouvert aux morts quand la partie est terminée (fermé seulement au salon d'attente) |
 | Réveil après hibernation | Les connexions sont reconstruites depuis les attachements des WebSockets, puis réconciliées. Si la liste des joueurs ou l'hôte a changé, `lobby` (et les vues) est rediffusé à tous les connectés ; sans changement, rien n'est envoyé ni réécrit |
 | Réveil non armé | Poser l'alarme est retenté 3 fois de suite, sans délai. Si les 3 échouent, le réveil reste non armé : `alarm()` lève alors une exception pour que la plateforme rejoue l'alarme (rejeu automatique avec attente croissante à partir de 2 s, 6 essais au plus : **confirmé par la documentation Cloudflare**) ; hors `alarm()`, il est retenté à l'événement suivant. Aucun minuteur JS. Reste non couvert : un échec hors `alarm()` alors qu'une alarme plus tardive existe, ou un `create` dont les 3 essais échouent, attend le prochain événement |
 | Stockage illisible | Panne de lecture ou instantané illisible : `500 INTERNAL`, sockets gardées ouvertes (un message reçoit `error INTERNAL`), rien n'est écrasé ni supprimé, et la lecture est retentée à chaque entrée (requête, message, alarme). Ce n'est pas un salon expiré. Un salon dont l'instantané reste illisible est bloqué jusqu'à intervention humaine |

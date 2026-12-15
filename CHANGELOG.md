@@ -7,6 +7,13 @@ Versions : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- Partie de test : test de bout en bout à 7 bots (`packages/server/src/bots/partie.e2e.test.ts`,
+  vraies WebSockets contre le vrai serveur, contrôle de fuite d'information, reprise de session),
+  script `npm run bots --workspace @wolfsona/server` pour essayer le site en local (tout serveur
+  non local est refusé : pas de bots dans les vraies parties), et guide
+  `docs/PLAYTEST.md` (préparation, grille d'observation, retours dans l'issue #16).
+  Les bots savent jouer les 22 arcanes (composition choisie par l'hôte avec `setRoles`, action de
+  jour de la Tempérance comprise).
 - Relais de l'action de jour par le serveur (`action` `{ kind: 'day' }`, pouvoir de Tempérance) et
   choix des rôles par l'hôte au salon d'attente (message `setRoles`, champ `lobby.roles` toujours
   présent et trié dans l'ordre du registre, composition par défaut conservée quand `roles` vaut
