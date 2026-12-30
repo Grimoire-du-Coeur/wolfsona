@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/cinzel": "5.3.1",
+    "@fontsource/cinzel": "6.0.0",
     "@fontsource/dela-gothic-one": "5.3.1",
     "@wolfsona/shared": "*",
     "preact": "11.3.0"
